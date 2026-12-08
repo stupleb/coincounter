@@ -87,4 +87,6 @@ export const ENGLISH = {
   'Updated': 88,
   'Ascending': 89,
   'Descending': 90,
+  'Filter by type': 91,
+  '{amount} in the wallets shown': 92,
 } as const

@@ -88,4 +88,6 @@ export default {
   88: 'Actualización',
   89: 'Ascendente',
   90: 'Descendente',
+  91: 'Filtrar por tipo',
+  92: '{amount} en los monederos mostrados',
 } satisfies Dictionary
