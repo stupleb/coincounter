@@ -1,0 +1,105 @@
+import express, {
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express'
+import { resolve } from 'node:path'
+import type { ErrorResponse } from '../../shared/api.ts'
+import { api } from './api.ts'
+import type { Db } from './db.ts'
+import { fail, Problem } from './problem.ts'
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ')
+
+// Serves the API, and the built app from `browser` when given.
+export function server(db: Db, browser: string | null) {
+  const app = express()
+
+  app.disable('x-powered-by')
+
+  app.use((request, response, next) => {
+    const origin = request.get('origin')
+
+    response.set({
+      'content-security-policy': CSP,
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'x-frame-options': 'DENY',
+    })
+
+    if (
+      !['GET', 'HEAD'].includes(request.method) &&
+      origin &&
+      URL.parse(origin)?.host !== request.get('host')
+    ) {
+      fail(403, 'Not allowed')
+    }
+
+    next()
+  })
+
+  app.use(
+    '/api',
+    express.json({ limit: '100kb' }),
+    (_, response, next) => {
+      response.set('cache-control', 'no-store')
+      next()
+    },
+    api(db),
+  )
+
+  if (browser) {
+    app.use(
+      express.static(browser, {
+        index: false,
+        setHeaders: (response, path) =>
+          response.set(
+            'cache-control',
+            /-[\w-]{8}\.(js|css)$/.test(path)
+              ? 'public, max-age=31536000, immutable'
+              : 'no-cache',
+          ),
+      }),
+    )
+
+    app.get('/{*path}', (_, response) => {
+      response
+        .set('cache-control', 'no-cache')
+        .sendFile(resolve(browser, 'index.html'))
+    })
+  }
+
+  app.use(
+    (error: unknown, _: Request, response: Response, __: NextFunction) => {
+      const problem =
+        error instanceof Problem
+          ? error
+          : error instanceof Error &&
+              'status' in error &&
+              typeof error.status === 'number' &&
+              error.status < 500
+            ? new Problem(error.status, 'Check the form and try again.')
+            : new Problem(500, 'Something went wrong.')
+
+      if (problem.status === 500) console.error(error)
+
+      response.status(problem.status).json({
+        error: problem.message,
+        params: problem.params,
+      } satisfies ErrorResponse)
+    },
+  )
+
+  return app
+}

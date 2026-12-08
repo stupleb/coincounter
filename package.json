@@ -1,0 +1,54 @@
+{
+  "name": "coincounter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "dev:web": "ng serve",
+    "dev:server": "PORT=4311 node --watch server/src/main.ts",
+    "build": "ng build",
+    "start": "NODE_ENV=production node server/src/main.ts",
+    "password": "node server/src/password.ts",
+    "test": "node --test 'server/test/*.test.ts'",
+    "check": "ngc -p web/tsconfig.app.json --noEmit && tsc -p server/tsconfig.json",
+    "format": "prettier --write ."
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.2",
+    "@angular/compiler": "^22.3.2",
+    "@angular/core": "^22.3.2",
+    "@angular/forms": "^22.3.2",
+    "@angular/platform-browser": "^22.3.2",
+    "@angular/router": "^22.3.2",
+    "@ng-web-apis/common": "^5.5.0",
+    "@ng-web-apis/platform": "^5.5.0",
+    "@taiga-ui/cdk": "5.36.0",
+    "@taiga-ui/core": "5.36.0",
+    "@taiga-ui/event-plugins": "^5.2.1",
+    "@taiga-ui/i18n": "5.36.0",
+    "@taiga-ui/icons": "5.36.0",
+    "@taiga-ui/kit": "5.36.0",
+    "@taiga-ui/layout": "5.36.0",
+    "@taiga-ui/polymorpheus": "^5.0.1",
+    "@taiga-ui/styles": "5.36.0",
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.2",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "less": "^4.9.1",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3"
+  }
+}

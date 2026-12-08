@@ -1,0 +1,237 @@
+import express, { type Request } from 'express'
+import {
+  CURRENCIES,
+  MAX_SATS,
+  WALLET_TYPES,
+  type BalanceFields,
+  type MoveFields,
+  type Session,
+  type WalletFields,
+} from '../../shared/api.ts'
+import {
+  checkPassword,
+  configured,
+  COOKIE,
+  endSession,
+  SESSION_DAYS,
+  sessionToken,
+  signedIn,
+  startSession,
+} from './auth.ts'
+import type { Db } from './db.ts'
+import { fail } from './problem.ts'
+import { Store } from './store.ts'
+
+type Body = Readonly<Record<string, unknown>>
+
+const GENESIS = Date.parse('2009-01-03T00:00:00Z')
+const LOCKOUT_MS = 15 * 60_000
+
+const invalid = () => fail(400, 'Check the form and try again.')
+
+const record = (value: unknown): Body =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Body)
+    : invalid()
+
+const text = (value: unknown, max: number) =>
+  typeof value === 'string' && value.trim().length <= max
+    ? value.trim()
+    : invalid()
+
+const flag = (value: unknown) =>
+  typeof value === 'boolean' ? value : invalid()
+
+const whole = (value: unknown, min: number, max: number) =>
+  typeof value === 'number' &&
+  Number.isSafeInteger(value) &&
+  value >= min &&
+  value <= max
+    ? value
+    : invalid()
+
+// A calendar day from the genesis block to tomorrow, since it's already tomorrow somewhere.
+const day = (value: unknown) => {
+  const time =
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? Date.parse(`${value}T00:00:00Z`)
+      : NaN
+
+  return time >= GENESIS &&
+    time <= Date.now() + 86_400_000 &&
+    new Date(time).toISOString().startsWith(String(value))
+    ? String(value)
+    : invalid()
+}
+
+const wallet = (body: Body): WalletFields => ({
+  name: text(body['name'], 100) || invalid(),
+  type: WALLET_TYPES.find(type => type === body['type']) ?? invalid(),
+  notes: text(body['notes'], 2000),
+  archived: flag(body['archived']),
+  excluded: flag(body['excluded']),
+})
+
+const balance = (body: Body): BalanceFields => ({
+  day: day(body['day']),
+  sats: whole(body['sats'], 0, MAX_SATS),
+  note: text(body['note'], 2000),
+})
+
+const move = (body: Body): MoveFields => {
+  const fields = {
+    from: whole(body['from'], 1, Number.MAX_SAFE_INTEGER),
+    to: whole(body['to'], 1, Number.MAX_SAFE_INTEGER),
+    day: day(body['day']),
+    sats: whole(body['sats'], 1, MAX_SATS),
+    fee: whole(body['fee'], 0, MAX_SATS),
+    feeFromAmount: flag(body['feeFromAmount']),
+    note: text(body['note'], 2000),
+  }
+
+  return fields.from !== fields.to &&
+    (fields.feeFromAmount
+      ? fields.fee < fields.sats
+      : fields.sats + fields.fee <= MAX_SATS)
+    ? fields
+    : invalid()
+}
+
+const id = (request: Request) =>
+  whole(Number(request.params['id']), 1, Number.MAX_SAFE_INTEGER)
+
+const body = (request: Request) => record(request.body ?? {})
+
+export function api(db: Db) {
+  const store = new Store(db)
+  const router = express.Router()
+  let failures: number[] = []
+
+  router.get('/session', (request, response) => {
+    response.json({
+      configured: configured(db),
+      authenticated: signedIn(db, sessionToken(request)),
+    } satisfies Session)
+  })
+
+  router.post('/login', async (request, response) => {
+    if (!configured(db)) fail(503, 'No password is set yet.')
+
+    failures = failures.filter(time => time > Date.now() - LOCKOUT_MS)
+
+    if (failures.length >= 5) {
+      fail(429, 'Too many attempts. Try again in 15 minutes.')
+    }
+
+    if (!(await checkPassword(db, String(body(request)['password'] ?? '')))) {
+      failures.push(Date.now())
+      fail(401, 'Wrong password')
+    }
+
+    failures = []
+    response
+      .cookie(COOKIE, startSession(db), {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        path: '/',
+        maxAge: SESSION_DAYS * 86_400_000,
+      })
+      .json({ configured: true, authenticated: true } satisfies Session)
+  })
+
+  router.post('/logout', (request, response) => {
+    endSession(db, sessionToken(request))
+    response
+      .clearCookie(COOKIE, { path: '/' })
+      .json({
+        configured: configured(db),
+        authenticated: false,
+      } satisfies Session)
+  })
+
+  router.use((request, _, next) =>
+    signedIn(db, sessionToken(request)) ? next() : fail(401, 'Signed out'),
+  )
+
+  router.get('/summary', (_, response) => {
+    response.json(store.summary())
+  })
+
+  router.post('/wallets', (request, response) => {
+    const fields = body(request)
+    const opening = fields['balance'] ?? null
+
+    response.status(201).json({
+      id: store.addWallet({
+        ...wallet(fields),
+        balance: opening === null ? null : balance(record(opening)),
+      }),
+    })
+  })
+
+  router.get('/wallets/:id', (request, response) => {
+    response.json(store.page(id(request)))
+  })
+
+  router.put('/wallets/:id', (request, response) => {
+    store.saveWallet(id(request), wallet(body(request)))
+    response.status(204).end()
+  })
+
+  router.delete('/wallets/:id', (request, response) => {
+    store.deleteWallet(id(request))
+    response.status(204).end()
+  })
+
+  router.post('/wallets/:id/balances', (request, response) => {
+    store.addBalance(id(request), balance(body(request)))
+    response.status(201).end()
+  })
+
+  router.put('/balances/:id', (request, response) => {
+    store.saveBalance(id(request), balance(body(request)))
+    response.status(204).end()
+  })
+
+  router.delete('/balances/:id', (request, response) => {
+    store.deleteBalance(id(request))
+    response.status(204).end()
+  })
+
+  router.post('/moves', (request, response) => {
+    store.addMove(move(body(request)))
+    response.status(201).end()
+  })
+
+  router.put('/moves/:id', (request, response) => {
+    store.saveMove(id(request), move(body(request)))
+    response.status(204).end()
+  })
+
+  router.delete('/moves/:id', (request, response) => {
+    store.deleteMove(id(request))
+    response.status(204).end()
+  })
+
+  router.get('/settings', (_, response) => {
+    response.json(store.settings())
+  })
+
+  router.put('/settings', (request, response) => {
+    const fields = body(request)
+    const codes = Array.isArray(fields['currencies'])
+      ? (fields['currencies'] as unknown[])
+      : invalid()
+
+    store.saveSettings({
+      fiat: flag(fields['fiat']),
+      currencies: CURRENCIES.filter(code => codes.includes(code)),
+    })
+    response.status(204).end()
+  })
+
+  router.use(() => fail(404, 'Not found'))
+
+  return router
+}
