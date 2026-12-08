@@ -5,8 +5,10 @@ import {
   TuiButton,
   TuiCell,
   TuiCheckbox,
+  TuiDialogService,
   TuiLabel,
   TuiLoader,
+  TuiNotificationService,
   TuiTitle,
 } from '@taiga-ui/core'
 import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit'
@@ -20,6 +22,8 @@ import { I18n, i18nPipe } from '../../i18n/i18n'
 import { Actions } from '../../services/actions'
 import { Api } from '../../services/api'
 import { Display } from '../../services/display'
+import { escape } from '../../utils/html'
+import { IMPORT_DIALOG } from './import-dialog'
 
 @Component({
   imports: [
@@ -154,7 +158,8 @@ import { Display } from '../../services/display'
           <h2>{{ 'Data' | i18n }}</h2>
           <p tuiSubtitle>
             {{
-              'Download every wallet and its full history as a CSV file.' | i18n
+              'Download every wallet and its full history as a CSV file, or add wallets and entries from one.'
+                | i18n
             }}
           </p>
         </hgroup>
@@ -169,6 +174,15 @@ import { Display } from '../../services/display'
         >
           {{ 'Export CSV' | i18n }}
         </a>
+        <button
+          tuiButton
+          appearance="secondary"
+          type="button"
+          iconStart="@tui.upload"
+          (click)="import()"
+        >
+          {{ 'Import CSV' | i18n }}
+        </button>
       </footer>
     </section>
   `,
@@ -185,6 +199,8 @@ import { Display } from '../../services/display'
 export default class SettingsView {
   private readonly api = inject(Api)
   private readonly actions = inject(Actions)
+  private readonly dialogs = inject(TuiDialogService)
+  private readonly notifications = inject(TuiNotificationService)
 
   protected readonly i18n = inject(I18n)
   protected readonly display = inject(Display)
@@ -198,6 +214,16 @@ export default class SettingsView {
         ? [...settings.currencies, code]
         : settings.currencies.filter(tracked => tracked !== code),
     })
+  }
+
+  protected import() {
+    this.dialogs.open<boolean>(IMPORT_DIALOG).subscribe(() =>
+      this.notifications
+        .open(escape(this.i18n.t('The file was imported.')), {
+          appearance: 'positive',
+        })
+        .subscribe(),
+    )
   }
 
   protected async save(settings: Settings) {

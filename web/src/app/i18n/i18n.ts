@@ -79,10 +79,12 @@ export class I18n {
       return this.t('The server could not be reached.')
     }
 
-    const { error: message, params }: Partial<ErrorResponse> =
-      (error instanceof HttpErrorResponse && error.error) || {}
+    return this.say((error instanceof HttpErrorResponse && error.error) || {})
+  }
 
-    return this.t(isKey(message) ? message : 'Something went wrong.', params)
+  // A message from the server, in this browser's language.
+  say({ error, params }: Partial<ErrorResponse>): string {
+    return this.t(isKey(error) ? error : 'Something went wrong.', params)
   }
 }
 

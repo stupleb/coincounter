@@ -15,6 +15,7 @@ const HEADER = [
   'wallet_archived',
   'wallet_excluded',
   'wallet_notes',
+  'added',
 ]
 
 const btc = (sats: number) => {
@@ -71,6 +72,7 @@ export function ledgerCsv(
           ...columns(wallet, entry),
           text(entry.note),
           ...flags,
+          entry.added,
         ])
       : [
           [
@@ -86,6 +88,7 @@ export function ledgerCsv(
             '',
             '',
             ...flags,
+            '',
           ],
         ]
   })

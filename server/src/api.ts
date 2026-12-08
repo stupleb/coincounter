@@ -2,6 +2,8 @@ import express, { type Request } from 'express'
 import {
   CURRENCIES,
   MAX_SATS,
+  NAME_LENGTH,
+  NOTE_LENGTH,
   WALLET_TYPES,
   type BalanceFields,
   type MoveFields,
@@ -21,13 +23,14 @@ import {
 import { ledgerCsv } from './csv.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
+import { readCsv } from './import.ts'
 import type { PriceFeed } from './prices.ts'
 import { fail } from './problem.ts'
+import { feeFits, isDay } from './rules.ts'
 import { Store } from './store.ts'
 
 type Body = Readonly<Record<string, unknown>>
 
-const GENESIS = Date.parse('2009-01-03T00:00:00Z')
 const LOCKOUT_MS = 15 * 60_000
 
 const invalid = () => fail(400, 'Check the form and try again.')
@@ -53,24 +56,13 @@ const whole = (value: unknown, min: number, max: number) =>
     ? value
     : invalid()
 
-// A calendar day from the genesis block to tomorrow, since it's already tomorrow somewhere.
-const day = (value: unknown) => {
-  const time =
-    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-      ? Date.parse(`${value}T00:00:00Z`)
-      : NaN
-
-  return time >= GENESIS &&
-    time <= Date.now() + 86_400_000 &&
-    new Date(time).toISOString().startsWith(String(value))
-    ? String(value)
-    : invalid()
-}
+const day = (value: unknown) =>
+  typeof value === 'string' && isDay(value) ? value : invalid()
 
 const wallet = (body: Body): WalletFields => ({
-  name: text(body['name'], 100) || invalid(),
+  name: text(body['name'], NAME_LENGTH) || invalid(),
   type: WALLET_TYPES.find(type => type === body['type']) ?? invalid(),
-  notes: text(body['notes'], 2000),
+  notes: text(body['notes'], NOTE_LENGTH),
   archived: flag(body['archived']),
   excluded: flag(body['excluded']),
 })
@@ -78,7 +70,7 @@ const wallet = (body: Body): WalletFields => ({
 const balance = (body: Body): BalanceFields => ({
   day: day(body['day']),
   sats: whole(body['sats'], 0, MAX_SATS),
-  note: text(body['note'], 2000),
+  note: text(body['note'], NOTE_LENGTH),
 })
 
 const move = (body: Body): MoveFields => {
@@ -89,13 +81,11 @@ const move = (body: Body): MoveFields => {
     sats: whole(body['sats'], 1, MAX_SATS),
     fee: whole(body['fee'], 0, MAX_SATS),
     feeFromAmount: flag(body['feeFromAmount']),
-    note: text(body['note'], 2000),
+    note: text(body['note'], NOTE_LENGTH),
   }
 
   return fields.from !== fields.to &&
-    (fields.feeFromAmount
-      ? fields.fee < fields.sats
-      : fields.sats + fields.fee <= MAX_SATS)
+    feeFits(fields.sats, fields.fee, fields.feeFromAmount)
     ? fields
     : invalid()
 }
@@ -230,6 +220,20 @@ export function api(db: Db, feed: PriceFeed, history: PriceHistory) {
     response
       .attachment(`coincounter-${new Date().toISOString().slice(0, 10)}.csv`)
       .send(ledgerCsv(store.ledger()))
+  })
+
+  router.post('/import', (request, response) => {
+    const apply = request.query['apply'] !== undefined
+    const plan = store.importRows(
+      readCsv(typeof request.body === 'string' ? request.body : invalid()),
+      apply,
+    )
+
+    if (apply && plan.issues.length) {
+      fail(400, 'The file has problems, so nothing was imported.')
+    }
+
+    response.json(plan)
   })
 
   router.get('/history', (_, response) => {

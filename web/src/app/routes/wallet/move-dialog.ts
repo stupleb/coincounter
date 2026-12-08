@@ -32,7 +32,11 @@ import {
 } from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
 import { injectContext, PolymorpheusComponent } from '@taiga-ui/polymorpheus'
-import type { MoveEntry, Wallet } from '../../../../../shared/api'
+import {
+  NOTE_LENGTH,
+  type MoveEntry,
+  type Wallet,
+} from '../../../../../shared/api'
 import { I18n, i18nPipe } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
 import { Api } from '../../services/api'
@@ -212,7 +216,7 @@ export class MoveDialog {
         this.entry ? TuiDay.jsonParse(this.entry.day) : this.today,
         Validators.required,
       ],
-      note: [this.entry?.note ?? '', Validators.maxLength(2000)],
+      note: [this.entry?.note ?? '', Validators.maxLength(NOTE_LENGTH)],
     },
     { validators: feeBelowAmount },
   )

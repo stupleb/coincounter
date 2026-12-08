@@ -25,7 +25,7 @@ import {
 } from '@taiga-ui/kit'
 import { TuiForm, TuiHeader } from '@taiga-ui/layout'
 import { injectContext, PolymorpheusComponent } from '@taiga-ui/polymorpheus'
-import type { BalanceEntry } from '../../../../../shared/api'
+import { NOTE_LENGTH, type BalanceEntry } from '../../../../../shared/api'
 import { I18n, i18nPipe } from '../../i18n/i18n'
 import { Api } from '../../services/api'
 import { AMOUNT_FORMAT, Display } from '../../services/display'
@@ -126,7 +126,7 @@ export class BalanceDialog {
       this.entry ? TuiDay.jsonParse(this.entry.day) : this.today,
       Validators.required,
     ],
-    note: [this.entry?.note ?? '', Validators.maxLength(2000)],
+    note: [this.entry?.note ?? '', Validators.maxLength(NOTE_LENGTH)],
   })
 
   protected async save() {

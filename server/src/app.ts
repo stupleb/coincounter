@@ -59,6 +59,7 @@ export function server(
   app.use(
     '/api',
     express.json({ limit: '100kb' }),
+    express.text({ type: 'text/csv', limit: '5mb' }),
     (_, response, next) => {
       response.set('cache-control', 'no-store')
       next()

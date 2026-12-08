@@ -34,6 +34,8 @@ import {
   WALLET_TYPES,
   type Wallet,
   type WalletType,
+  NAME_LENGTH,
+  NOTE_LENGTH,
 } from '../../../../shared/api'
 import { I18n, i18nPipe } from '../i18n/i18n'
 import { Api } from '../services/api'
@@ -158,10 +160,10 @@ export class WalletDialog {
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: [
       this.wallet?.name ?? '',
-      [Validators.required, Validators.maxLength(100)],
+      [Validators.required, Validators.maxLength(NAME_LENGTH)],
     ],
     type: [this.wallet?.type ?? ('hardware' as WalletType)],
-    notes: [this.wallet?.notes ?? '', Validators.maxLength(2000)],
+    notes: [this.wallet?.notes ?? '', Validators.maxLength(NOTE_LENGTH)],
     excluded: [this.wallet?.excluded ?? false],
     archived: [this.wallet?.archived ?? false],
     sats: [null as number | null],

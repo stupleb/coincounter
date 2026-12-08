@@ -19,6 +19,8 @@ export const CURRENCIES = [
 ] as const
 
 export const MAX_SATS = 2_100_000_000_000_000
+export const NAME_LENGTH = 100
+export const NOTE_LENGTH = 2000
 
 export type WalletType = (typeof WALLET_TYPES)[number]
 export type Currency = (typeof CURRENCIES)[number]
@@ -70,11 +72,13 @@ export interface Change {
 export interface BalanceEntry extends BalanceFields, Change {
   readonly kind: 'balance'
   readonly id: number
+  readonly added: string
 }
 
 export interface MoveEntry extends MoveFields, Change {
   readonly kind: 'move'
   readonly id: number
+  readonly added: string
   readonly other: { readonly id: number; readonly name: string }
 }
 
@@ -138,4 +142,19 @@ export interface Settings {
 export interface ErrorResponse {
   readonly error: string
   readonly params?: Readonly<Record<string, string>>
+}
+
+// A problem with an import file; line is absent for one about the whole ledger.
+export interface ImportIssue {
+  readonly line?: number
+  readonly error: string
+  readonly params?: Readonly<Record<string, string>>
+}
+
+export interface ImportPlan {
+  readonly wallets: readonly string[]
+  readonly balances: number
+  readonly moves: number
+  readonly skipped: number
+  readonly issues: readonly ImportIssue[]
 }

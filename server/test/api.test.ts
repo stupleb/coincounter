@@ -162,15 +162,57 @@ test('exporting every wallet as CSV', async () => {
     response.headers.get('content-disposition') ?? '',
     /^attachment; filename=coincounter-\d{4}-\d{2}-\d{2}\.csv$/,
   )
-  assert.deepEqual(lines, [
-    'date,wallet,wallet_type,entry,amount,fee,fee_from_amount,change,balance,other_wallet,note,wallet_archived,wallet_excluded,wallet_notes',
-    `2026-01-01,"'=Danger, ""quoted""",hardware,balance,0.00000001,,,0.00000001,0.00000001,,'-note,false,false,`,
-    '2026-01-01,Cold storage,hardware,balance,1.20000000,,,1.20000000,1.20000000,,,false,true,',
-    '2026-02-01,Cold storage,hardware,move_in,0.10000000,0.00002000,false,0.10000000,1.30000000,Hot wallet,,false,true,',
-    '2026-01-01,Hot wallet,hardware,balance,0.50000000,,,0.50000000,0.50000000,,,false,false,',
-    '2026-02-01,Hot wallet,hardware,move_out,0.10000000,0.00002000,false,-0.10002000,0.39998000,Cold storage,,false,false,',
-    '',
-  ])
+  assert.ok(
+    lines
+      .slice(1, -1)
+      .every(line => /,\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(line)),
+  )
+  assert.deepEqual(
+    lines.map(line => line.replace(/,[^,]*$/, '')),
+    [
+      'date,wallet,wallet_type,entry,amount,fee,fee_from_amount,change,balance,other_wallet,note,wallet_archived,wallet_excluded,wallet_notes',
+      `2026-01-01,"'=Danger, ""quoted""",hardware,balance,0.00000001,,,0.00000001,0.00000001,,'-note,false,false,`,
+      '2026-01-01,Cold storage,hardware,balance,1.20000000,,,1.20000000,1.20000000,,,false,true,',
+      '2026-02-01,Cold storage,hardware,move_in,0.10000000,0.00002000,false,0.10000000,1.30000000,Hot wallet,,false,true,',
+      '2026-01-01,Hot wallet,hardware,balance,0.50000000,,,0.50000000,0.50000000,,,false,false,',
+      '2026-02-01,Hot wallet,hardware,move_out,0.10000000,0.00002000,false,-0.10002000,0.39998000,Cold storage,,false,false,',
+      '',
+    ],
+  )
+})
+
+test('importing a CSV file: a check, then the import', async () => {
+  const post = (query: string, csv: string) =>
+    fetch(`${base}/import${query}`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/csv', cookie },
+      body: csv,
+    })
+  const imported = async () =>
+    ((await call('GET', '/summary')).body as Summary).wallets.some(
+      ({ name }) => name === 'Imported',
+    )
+  const csv = 'date,wallet,amount\n2026-03-01,Imported,0.25\n'
+  const check = await post('', csv)
+
+  assert.equal(check.status, 200)
+  assert.deepEqual(await check.json(), {
+    wallets: ['Imported'],
+    balances: 1,
+    moves: 0,
+    skipped: 0,
+    issues: [],
+  })
+  assert.equal(await imported(), false)
+  assert.equal((await post('?apply', csv)).status, 200)
+  assert.equal(await imported(), true)
+
+  const broken = await post('?apply', 'date,wallet,amount\n2026-03-01,B,lots\n')
+
+  assert.equal(broken.status, 400)
+  assert.deepEqual(await broken.json(), {
+    error: 'The file has problems, so nothing was imported.',
+  })
 })
 
 test('the kept daily prices', async () => {

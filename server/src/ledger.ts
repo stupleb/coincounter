@@ -56,6 +56,7 @@ export function timeline(
         return {
           kind: 'balance',
           id: row.id,
+          added: row.created_at,
           day: row.day,
           sats: row.sats,
           note: row.note,
@@ -72,6 +73,7 @@ export function timeline(
       return {
         kind: 'move',
         id: row.id,
+        added: row.created_at,
         from: row.from_wallet_id,
         to: row.to_wallet_id,
         day: row.day,

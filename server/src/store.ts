@@ -4,6 +4,8 @@ import type {
   Currency,
   DailyPrice,
   Entry,
+  ImportIssue,
+  ImportPlan,
   MoveFields,
   NewWallet,
   Price,
@@ -16,8 +18,9 @@ import type {
 } from '../../shared/api.ts'
 import { after, toDay } from '../../shared/days.ts'
 import type { Db } from './db.ts'
+import type { Item, MoveItem, Rows } from './import.ts'
 import { daily, timeline, type BalanceRow, type MoveRow } from './ledger.ts'
-import { fail } from './problem.ts'
+import { fail, type Message } from './problem.ts'
 
 interface WalletRow {
   readonly id: number
@@ -52,6 +55,21 @@ const moveParams = (move: MoveFields) => ({
   feeFromAmount: Number(move.feeFromAmount),
   note: move.note,
 })
+
+const issue = (
+  error: Message,
+  params: Readonly<Record<string, string>>,
+  line?: number,
+): ImportIssue => ({ ...(line && { line }), error, params })
+
+// Carries a checked import's plan out of the transaction it rolls back.
+class Undo {
+  readonly plan: ImportPlan
+
+  constructor(plan: ImportPlan) {
+    this.plan = plan
+  }
+}
 
 export class Store {
   private readonly db: Db
@@ -276,6 +294,23 @@ export class Store {
     })()
   }
 
+  // Checks an import, and writes it only when asked to and nothing is wrong.
+  importRows(rows: Rows, apply: boolean): ImportPlan {
+    try {
+      return this.db.transaction(() => {
+        const plan = this.insert(rows)
+
+        if (!apply || plan.issues.length) throw new Undo(plan)
+
+        return plan
+      })()
+    } catch (error) {
+      if (error instanceof Undo) return error.plan
+
+      throw error
+    }
+  }
+
   ledger() {
     const wallets = this.db
       .prepare(
@@ -360,6 +395,171 @@ export class Store {
         }
       }),
     }
+  }
+
+  private insert({ wallets, items, issues: found }: Rows): ImportPlan {
+    const issues = [...found]
+    const ids = new Map<string, number[]>()
+    const created: string[] = []
+
+    for (const { id, name } of this.db
+      .prepare('SELECT id, name FROM wallets')
+      .all() as { id: number; name: string }[]) {
+      ids.set(name.toLowerCase(), [...(ids.get(name.toLowerCase()) ?? []), id])
+    }
+
+    const existing = new Map<string, number>()
+    const count = (key: string) =>
+      existing.set(key, (existing.get(key) ?? 0) + 1)
+    const take = (key: string) => {
+      const left = existing.get(key) ?? 0
+
+      existing.set(key, left - 1)
+
+      return left > 0
+    }
+
+    for (const row of this.db
+      .prepare('SELECT * FROM balances')
+      .all() as BalanceRow[]) {
+      count(`balance ${row.wallet_id} ${row.day} ${row.sats}`)
+    }
+
+    for (const row of this.db
+      .prepare('SELECT * FROM moves')
+      .all() as MoveRow[]) {
+      count(
+        `move ${row.from_wallet_id} ${row.to_wallet_id} ${row.day} ${row.sats} ${row.fee_sats} ${row.fee_from_amount}`,
+      )
+    }
+
+    const addWallet = this.db.prepare(
+      `INSERT INTO wallets (name, type, notes, archived, excluded)
+       VALUES (@name, @type, @notes, @archived, @excluded)`,
+    )
+
+    for (const [key, wallet] of wallets) {
+      if (!ids.has(key)) {
+        ids.set(key, [
+          Number(addWallet.run(walletParams(wallet)).lastInsertRowid),
+        ])
+        created.push(wallet.name)
+      }
+    }
+
+    const id = (key: string, line: number) => {
+      const [only = null, ...more] = ids.get(key) ?? []
+
+      if (more.length) {
+        issues.push(
+          issue(
+            'Two wallets are called {wallet}. Rename one first.',
+            { wallet: wallets.get(key)?.name ?? key },
+            line,
+          ),
+        )
+      }
+
+      return more.length ? null : only
+    }
+    const halves = items.filter(
+      (item): item is MoveItem => item.kind === 'move',
+    )
+    const same = (move: MoveItem) =>
+      `${move.from} ${move.to} ${move.day} ${move.sats} ${move.fee} ${move.feeFromAmount}`
+    const outs = Map.groupBy(
+      halves.filter(item => item.half === 'out'),
+      same,
+    )
+    const paired = new Set<Item>()
+
+    for (const half of halves.filter(item => item.half === 'in')) {
+      const out = outs
+        .get(same(half))
+        ?.find(
+          other =>
+            !paired.has(other) &&
+            (!other.added || !half.added || other.added === half.added),
+        )
+
+      if (out) {
+        paired.add(out)
+        paired.add(half)
+      }
+    }
+
+    const addBalance = this.db.prepare(
+      `INSERT INTO balances (wallet_id, day, sats, note, created_at)
+       VALUES (?, ?, ?, ?, coalesce(?, strftime('%Y-%m-%dT%H:%M:%fZ')))`,
+    )
+    const addMove = this.db.prepare(
+      `INSERT INTO moves (from_wallet_id, to_wallet_id, day, sats, fee_sats, fee_from_amount, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(?, strftime('%Y-%m-%dT%H:%M:%fZ')))`,
+    )
+    let balances = 0
+    let moves = 0
+    let skipped = 0
+
+    for (const item of items) {
+      if (item.kind === 'balance') {
+        const wallet = id(item.wallet, item.line)
+
+        if (wallet === null) continue
+
+        if (take(`balance ${wallet} ${item.day} ${item.sats}`)) {
+          skipped++
+        } else {
+          addBalance.run(wallet, item.day, item.sats, item.note, item.added)
+          balances++
+        }
+      } else if (item.half === 'out' || !paired.has(item)) {
+        const from = id(item.from, item.line)
+        const to = id(item.to, item.line)
+        const flag = Number(item.feeFromAmount)
+
+        if (from === null || to === null) continue
+
+        if (
+          take(
+            `move ${from} ${to} ${item.day} ${item.sats} ${item.fee} ${flag}`,
+          )
+        ) {
+          skipped++
+        } else {
+          addMove.run(
+            from,
+            to,
+            item.day,
+            item.sats,
+            item.fee,
+            flag,
+            item.note,
+            item.added,
+          )
+          moves++
+        }
+      }
+    }
+
+    const low = issues.length
+      ? undefined
+      : this.ledger()
+          .map(({ wallet, entries }) => ({
+            wallet,
+            entry: entries.find(entry => entry.after < 0),
+          }))
+          .find(({ entry }) => entry)
+
+    if (low?.entry) {
+      issues.push(
+        issue('That would take {wallet} below zero on {day}.', {
+          wallet: low.wallet.name,
+          day: low.entry.day,
+        }),
+      )
+    }
+
+    return { wallets: created, balances, moves, skipped, issues }
   }
 
   private insertBalance(wallet: number, balance: BalanceFields) {

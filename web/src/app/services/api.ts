@@ -6,6 +6,7 @@ import type {
   Coverage,
   Currency,
   DailyPrice,
+  ImportPlan,
   MoveFields,
   NewWallet,
   Session,
@@ -77,6 +78,14 @@ export class Api {
 
   history() {
     return this.call<Coverage[]>('GET', '/history')
+  }
+
+  importCsv(csv: string, apply = false) {
+    return firstValueFrom(
+      this.http.post<ImportPlan>(`/api/import${apply ? '?apply' : ''}`, csv, {
+        headers: { 'content-type': 'text/csv' },
+      }),
+    )
   }
 
   dailyPrices(currency: Currency) {
