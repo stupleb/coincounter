@@ -16,4 +16,6 @@
 - **Server error messages are i18n keys.** `fail()` accepts only keys of `web/src/app/i18n/en.ts`, so a new message goes there and into `es.ts`.
 - **The server runs as TypeScript under Node's type stripping**, with no build step: erasable syntax only, `.ts` extensions on relative imports, and `import type` for types.
 - **`npm run dev:server` pins `PORT=4311`.** Tools that start the dev server set `PORT` for the app, and the API would otherwise take the same port.
+- **The StartOS package relies on `DATA_DIR/password`, on `npm run password` reading a piped password, and on `ELECTRUM_SERVER`.** Change any of them only together with `stupleb/coincounter-startos`.
+- **A `vX.Y.Z` tag is a release.** Bump `version` in `package.json` first; the Image workflow then publishes `ghcr.io/stupleb/coincounter:X.Y.Z` for both architectures.
 - `npm test`, `npm run check` and `npm run build` pass before a commit.

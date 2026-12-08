@@ -20,7 +20,7 @@ export default {
   17: 'Ocultar cantidades',
   18: 'Mostrar cantidades',
   19: 'Cerrar sesión',
-  20: 'Todavía no hay contraseña. Ejecuta npm run password en el servidor para crearla.',
+  20: 'Todavía no hay contraseña. En StartOS, ejecuta la acción Establecer contraseña; en otros sistemas, ejecuta npm run password donde esté instalado CoinCounter.',
   21: 'Contraseña',
   22: 'Iniciar sesión',
   23: 'Total',
@@ -196,4 +196,6 @@ export default {
   196: 'solo lectura',
   197: 'La clave pública extendida o el descriptor de salida de la app de tu monedero, normalmente en sus ajustes de cuenta o de exportación. Con ella CoinCounter encuentra las direcciones y el saldo del monedero, y no puede gastar. Guárdala en privado: revela todas las direcciones del monedero.',
   198: 'Cuántas direcciones sin usar seguidas comprueba CoinCounter antes de dejar de buscar. 20 sirve para la mayoría de los monederos; súbelo si faltan pagos, por ejemplo después de repartir muchas direcciones que nunca recibieron nada.',
+  199: 'Se configura donde está instalado CoinCounter. En StartOS, cámbialo con la acción Elegir servidor Electrum.',
+  200: 'Comprobar conexión',
 } satisfies Dictionary

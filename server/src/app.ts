@@ -6,6 +6,7 @@ import express, {
 import { resolve } from 'node:path'
 import type { ErrorResponse } from '../../shared/api.ts'
 import { api } from './api.ts'
+import type { Password } from './auth.ts'
 import type { Watcher } from './chain.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
@@ -28,6 +29,7 @@ const CSP = [
 // Serves the API, and the built app from `browser` when given.
 export function server(
   db: Db,
+  password: Password,
   feed: PriceFeed,
   history: PriceHistory,
   watcher: Watcher,
@@ -66,7 +68,7 @@ export function server(
       response.set('cache-control', 'no-store')
       next()
     },
-    api(db, feed, history, watcher),
+    api(db, password, feed, history, watcher),
   )
 
   if (browser) {

@@ -19,7 +19,7 @@ export const ENGLISH = {
   'Hide amounts': 17,
   'Show amounts': 18,
   'Sign out': 19,
-  'No password is set yet. Run npm run password on the server to set one.': 20,
+  'No password is set yet. On StartOS, run the Set Password action; elsewhere, run npm run password where CoinCounter is installed.': 20,
   'Password': 21,
   'Sign in': 22,
   'Total': 23,
@@ -195,4 +195,6 @@ export const ENGLISH = {
   'watch-only': 196,
   'The extended public key or output descriptor from your wallet app, usually in its account or export settings. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.': 197,
   'How many unused addresses in a row CoinCounter checks before it stops looking. 20 suits most wallets; raise it if payments are missing, such as after handing out many addresses that were never paid.': 198,
+  'Set where CoinCounter is installed. On StartOS, change it with the Select Electrum Server action.': 199,
+  'Check connection': 200,
 } as const

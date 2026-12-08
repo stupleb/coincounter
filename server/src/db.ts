@@ -4,14 +4,16 @@ import { join } from 'node:path'
 
 const MIGRATIONS = new URL('../migrations/', import.meta.url)
 
+const DATA_DIR = process.env['DATA_DIR'] ?? 'data'
+
 export type Db = Database.Database
 
+export const dataPath = (name: string) => join(DATA_DIR, name)
+
 export function openData() {
-  const dir = process.env['DATA_DIR'] ?? 'data'
+  mkdirSync(DATA_DIR, { recursive: true })
 
-  mkdirSync(dir, { recursive: true })
-
-  return open(join(dir, 'coincounter.db'))
+  return open(dataPath('coincounter.db'))
 }
 
 // Applies every migration numbered above the database's user_version.

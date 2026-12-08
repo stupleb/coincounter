@@ -5,6 +5,7 @@ import {
   timingSafeEqual,
   type ScryptOptions,
 } from 'node:crypto'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { Request } from 'express'
 import type { Db } from './db.ts'
 
@@ -44,36 +45,45 @@ export async function hashPassword(password: string) {
   ].join('$')
 }
 
-export async function checkPassword(db: Db, password: string) {
-  const stored = db.prepare('SELECT hash FROM password').pluck().get()
-  const [, N, r, p, salt, hash] = String(stored ?? '').split('$')
+// The StartOS package watches this file to know whether a password is set.
+export class Password {
+  private readonly file: string
 
-  if (!salt || !hash) return false
+  constructor(file: string) {
+    this.file = file
+  }
 
-  const expected = Buffer.from(hash, 'base64')
-  const given = await derive(
-    password,
-    Buffer.from(salt, 'base64'),
-    expected.length,
-    { N: Number(N), r: Number(r), p: Number(p), maxmem: MAXMEM },
-  )
+  get configured() {
+    return !!this.hash()
+  }
 
-  return timingSafeEqual(given, expected)
-}
+  async check(password: string) {
+    const [, N, r, p, salt, hash] = this.hash().split('$')
 
-// Replacing the password signs out every session.
-export function setPassword(db: Db, hash: string) {
-  db.transaction(() => {
-    db.prepare(
-      `INSERT INTO password (id, hash) VALUES (1, ?)
-       ON CONFLICT (id) DO UPDATE SET hash = excluded.hash, updated_at = excluded.updated_at`,
-    ).run(hash)
+    if (!salt || !hash) return false
+
+    const expected = Buffer.from(hash, 'base64')
+    const given = await derive(
+      password,
+      Buffer.from(salt, 'base64'),
+      expected.length,
+      { N: Number(N), r: Number(r), p: Number(p), maxmem: MAXMEM },
+    )
+
+    return timingSafeEqual(given, expected)
+  }
+
+  // Replacing the password signs out every session.
+  set(db: Db, hash: string) {
+    writeFileSync(`${this.file}.new`, `${hash}\n`, { mode: 0o600 })
+    renameSync(`${this.file}.new`, this.file)
     db.prepare('DELETE FROM sessions').run()
-  })()
-}
+  }
 
-export const configured = (db: Db) =>
-  !!db.prepare('SELECT 1 FROM password').get()
+  private hash() {
+    return existsSync(this.file) ? readFileSync(this.file, 'utf8').trim() : ''
+  }
+}
 
 export function startSession(db: Db) {
   const token = randomBytes(32).toString('base64url')

@@ -186,6 +186,11 @@ export interface Settings {
   readonly electrum: ElectrumSettings
 }
 
+export interface SettingsPage extends Settings {
+  // The server came from ELECTRUM_SERVER where CoinCounter runs, so Settings cannot change it.
+  readonly electrumFixed: boolean
+}
+
 export interface ElectrumCheck {
   readonly software: string
   readonly height: number

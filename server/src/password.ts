@@ -1,6 +1,6 @@
 import { stdin, stdout } from 'node:process'
-import { hashPassword, setPassword } from './auth.ts'
-import { openData } from './db.ts'
+import { hashPassword, Password } from './auth.ts'
+import { dataPath, openData } from './db.ts'
 
 // Reads a line from the terminal without echoing it.
 const ask = (question: string) =>
@@ -47,5 +47,5 @@ if (password.length < 8) {
   process.exit(1)
 }
 
-setPassword(openData(), await hashPassword(password))
+new Password(dataPath('password')).set(openData(), await hashPassword(password))
 console.log('Password set. Every session is signed out.')

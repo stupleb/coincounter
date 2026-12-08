@@ -43,7 +43,7 @@ import { Session } from '../../services/session'
       @if (!session.state().configured) {
         <div tuiNotification appearance="warning">
           {{
-            'No password is set yet. Run npm run password on the server to set one.'
+            'No password is set yet. On StartOS, run the Set Password action; elsewhere, run npm run password where CoinCounter is installed.'
               | i18n
           }}
         </div>

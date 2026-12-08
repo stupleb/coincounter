@@ -4,6 +4,24 @@ Records how much bitcoin sits in each of your wallets and adds it up: balances e
 
 A single-user web app: an Angular + Taiga UI front end on a Node API with a SQLite database. Planned: multisig watch-only wallets, and a StartOS package.
 
+## Run with Docker
+
+Each release is published as `ghcr.io/stupleb/coincounter` for x86_64 and arm64.
+
+```bash
+docker run -d --name coincounter -p 4311:4311 -v coincounter:/data ghcr.io/stupleb/coincounter:latest
+docker exec -it coincounter npm run password
+```
+
+Then open port 4311 in a browser. The session cookie is marked Secure only when the request came over https, directly or through a reverse proxy that sends `X-Forwarded-Proto: https`.
+
+| Variable          | Default                        | Sets                                                                                  |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
+| `PORT`            | `4311`                         | the port of the app and its API                                                       |
+| `HOST`            | `127.0.0.1`; `::` in the image | the address they listen on                                                            |
+| `DATA_DIR`        | `data`; `/data` in the image   | where the database and the password file live                                         |
+| `ELECTRUM_SERVER` | none                           | an Electrum server, as host:port over plain TCP, used in place of the one in Settings |
+
 ## Develop
 
 Needs Node 22.18 or later.
@@ -23,5 +41,3 @@ npm run dev
 | `npm run build`  | builds the app into `dist/web`                            |
 | `npm start`      | serves the built app and the API on `PORT` (default 4311) |
 | `npm run format` | formats everything with Prettier                          |
-
-The database lives in `data/`, or in `DATA_DIR` when set.

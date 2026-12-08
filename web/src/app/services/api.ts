@@ -13,6 +13,7 @@ import type {
   NewWallet,
   Session,
   Settings,
+  SettingsPage,
   Summary,
   WalletFields,
   WalletPage,
@@ -114,7 +115,7 @@ export class Api {
   }
 
   settings() {
-    return this.call<Settings>('GET', '/settings')
+    return this.call<SettingsPage>('GET', '/settings')
   }
 
   saveSettings(settings: Settings) {

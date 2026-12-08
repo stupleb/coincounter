@@ -25,7 +25,7 @@ import {
   CURRENCIES,
   type Currency,
   type ElectrumCheck,
-  type Settings,
+  type SettingsPage,
 } from '../../../../../shared/api'
 import { I18n, i18nPipe } from '../../i18n/i18n'
 import { Actions } from '../../services/actions'
@@ -122,18 +122,35 @@ import { IMPORT_DIALOG } from './import-dialog'
         </hgroup>
       </header>
       @if (settings.value(); as settings) {
-        <tui-textfield>
-          <label tuiLabel>{{ 'Address' | i18n }}</label>
-          <input
-            tuiInput
-            placeholder="fulcrum.local:50002"
-            [(ngModel)]="address"
-          />
-        </tui-textfield>
-        <label tuiLabel>
-          <input type="checkbox" tuiSwitch [(ngModel)]="tls" />
-          {{ 'Use TLS' | i18n }}
-        </label>
+        @if (settings.electrumFixed) {
+          <tui-textfield>
+            <label tuiLabel>{{ 'Address' | i18n }}</label>
+            <input
+              tuiInput
+              [readonly]="true"
+              [value]="settings.electrum.address"
+            />
+          </tui-textfield>
+          <p class="note">
+            {{
+              'Set where CoinCounter is installed. On StartOS, change it with the Select Electrum Server action.'
+                | i18n
+            }}
+          </p>
+        } @else {
+          <tui-textfield>
+            <label tuiLabel>{{ 'Address' | i18n }}</label>
+            <input
+              tuiInput
+              placeholder="fulcrum.local:50002"
+              [(ngModel)]="address"
+            />
+          </tui-textfield>
+          <label tuiLabel>
+            <input type="checkbox" tuiSwitch [(ngModel)]="tls" />
+            {{ 'Use TLS' | i18n }}
+          </label>
+        }
         @if (problem()) {
           <div tuiNotification appearance="negative">{{ problem() }}</div>
         } @else if (checked(); as checked) {
@@ -148,7 +165,7 @@ import { IMPORT_DIALOG } from './import-dialog'
           </div>
         }
         @if (settings.electrum.fingerprint) {
-          <p class="fingerprint">
+          <p class="note">
             {{
               'Trusted certificate: {fingerprint}'
                 | i18n: { fingerprint: settings.electrum.fingerprint }
@@ -156,25 +173,36 @@ import { IMPORT_DIALOG } from './import-dialog'
           </p>
         }
         <footer>
-          @if (settings.electrum.address) {
+          @if (settings.electrumFixed) {
             <button
               tuiButton
-              appearance="secondary"
               type="button"
-              (click)="forget(settings)"
+              [loading]="checking()"
+              (click)="check(settings.electrum.address, false)"
             >
-              {{ 'Remove' | i18n }}
+              {{ 'Check connection' | i18n }}
+            </button>
+          } @else {
+            @if (settings.electrum.address) {
+              <button
+                tuiButton
+                appearance="secondary"
+                type="button"
+                (click)="forget(settings)"
+              >
+                {{ 'Remove' | i18n }}
+              </button>
+            }
+            <button
+              tuiButton
+              type="button"
+              [disabled]="!address().trim()"
+              [loading]="checking()"
+              (click)="connect(settings)"
+            >
+              {{ 'Check and save' | i18n }}
             </button>
           }
-          <button
-            tuiButton
-            type="button"
-            [disabled]="!address().trim()"
-            [loading]="checking()"
-            (click)="connect(settings)"
-          >
-            {{ 'Check and save' | i18n }}
-          </button>
         </footer>
       } @else {
         <tui-loader />
@@ -276,7 +304,7 @@ import { IMPORT_DIALOG } from './import-dialog'
       margin-block-end: 1.5rem;
     }
 
-    .fingerprint {
+    .note {
       margin: 0;
       color: var(--tui-text-secondary);
       font: var(--tui-typography-body-s);
@@ -304,7 +332,7 @@ export default class SettingsView {
   protected readonly checking = signal(false)
   protected readonly problem = signal('')
 
-  protected toggle(settings: Settings, code: Currency, on: boolean) {
+  protected toggle(settings: SettingsPage, code: Currency, on: boolean) {
     void this.save({
       ...settings,
       currencies: on
@@ -323,29 +351,39 @@ export default class SettingsView {
     )
   }
 
-  protected async connect(settings: Settings) {
-    const address = this.address().trim()
-
+  protected async check(address: string, tls: boolean) {
     this.checking.set(true)
     this.problem.set('')
 
     try {
-      const check = await this.api.checkElectrum({ address, tls: this.tls() })
+      const check = await this.api.checkElectrum({ address, tls })
 
       this.checked.set(check)
-      await this.save({
-        ...settings,
-        electrum: { address, tls: this.tls(), fingerprint: check.fingerprint },
-      })
+
+      return check
     } catch (error) {
       this.checked.set(null)
       this.problem.set(this.i18n.explain(error))
+
+      return null
     } finally {
       this.checking.set(false)
     }
   }
 
-  protected forget(settings: Settings) {
+  protected async connect(settings: SettingsPage) {
+    const address = this.address().trim()
+    const check = await this.check(address, this.tls())
+
+    if (check) {
+      await this.save({
+        ...settings,
+        electrum: { address, tls: this.tls(), fingerprint: check.fingerprint },
+      })
+    }
+  }
+
+  protected forget(settings: SettingsPage) {
     this.checked.set(null)
     this.problem.set('')
     void this.save({
@@ -354,7 +392,7 @@ export default class SettingsView {
     })
   }
 
-  protected async save(settings: Settings) {
+  protected async save(settings: SettingsPage) {
     this.settings.set(settings)
 
     if (!(await this.actions.run(() => this.api.saveSettings(settings)))) {

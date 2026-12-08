@@ -11,19 +11,19 @@ import {
   type ElectrumSettings,
   type MoveFields,
   type Session,
+  type SettingsPage,
   type WalletFields,
   type WatchFields,
   type WatchPreview,
 } from '../../shared/api.ts'
 import {
-  checkPassword,
-  configured,
   COOKIE,
   endSession,
   SESSION_DAYS,
   sessionToken,
   signedIn,
   startSession,
+  type Password,
 } from './auth.ts'
 import type { Watcher } from './chain.ts'
 import { ledgerCsv } from './csv.ts'
@@ -125,6 +125,7 @@ const body = (request: Request) => record(request.body ?? {})
 
 export function api(
   db: Db,
+  password: Password,
   feed: PriceFeed,
   history: PriceHistory,
   watcher: Watcher,
@@ -135,13 +136,13 @@ export function api(
 
   router.get('/session', (request, response) => {
     response.json({
-      configured: configured(db),
+      configured: password.configured,
       authenticated: signedIn(db, sessionToken(request)),
     } satisfies Session)
   })
 
   router.post('/login', async (request, response) => {
-    if (!configured(db)) fail(503, 'No password is set yet.')
+    if (!password.configured) fail(503, 'No password is set yet.')
 
     failures = failures.filter(time => time > Date.now() - LOCKOUT_MS)
 
@@ -149,7 +150,7 @@ export function api(
       fail(429, 'Too many attempts. Try again in 15 minutes.')
     }
 
-    if (!(await checkPassword(db, String(body(request)['password'] ?? '')))) {
+    if (!(await password.check(String(body(request)['password'] ?? '')))) {
       failures.push(Date.now())
       fail(401, 'Wrong password')
     }
@@ -158,7 +159,7 @@ export function api(
     response
       .cookie(COOKIE, startSession(db), {
         httpOnly: true,
-        secure: true,
+        secure: request.secure || request.get('x-forwarded-proto') === 'https',
         sameSite: 'strict',
         path: '/',
         maxAge: SESSION_DAYS * 86_400_000,
@@ -169,7 +170,7 @@ export function api(
   router.post('/logout', (request, response) => {
     endSession(db, sessionToken(request))
     response.clearCookie(COOKIE, { path: '/' }).json({
-      configured: configured(db),
+      configured: password.configured,
       authenticated: false,
     } satisfies Session)
   })
@@ -335,7 +336,13 @@ export function api(
   })
 
   router.get('/settings', (_, response) => {
-    response.json(store.settings())
+    const settings = store.settings()
+
+    response.json({
+      ...settings,
+      electrum: watcher.fixed ?? settings.electrum,
+      electrumFixed: !!watcher.fixed,
+    } satisfies SettingsPage)
   })
 
   router.put('/settings', (request, response) => {
@@ -347,7 +354,9 @@ export function api(
     store.saveSettings({
       fiat: flag(fields['fiat']),
       currencies: CURRENCIES.filter(code => codes.includes(code)),
-      electrum: electrum(record(fields['electrum'])),
+      electrum: watcher.fixed
+        ? store.settings().electrum
+        : electrum(record(fields['electrum'])),
     })
     void feed.refresh()
     void watcher.sync()

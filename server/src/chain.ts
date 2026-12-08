@@ -1,6 +1,6 @@
 import { hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
-import type { ErrorResponse } from '../../shared/api.ts'
+import type { ElectrumSettings, ErrorResponse } from '../../shared/api.ts'
 import { toDay } from '../../shared/days.ts'
 import type { Db } from './db.ts'
 import { Electrum, serverAt, type Server } from './electrum.ts'
@@ -160,15 +160,22 @@ interface WatchRow {
 
 // Keeps watch-only wallets level with the user's own Electrum server.
 export class Watcher {
+  // Set from ELECTRUM_SERVER, it takes the place of the server in Settings.
+  readonly fixed: ElectrumSettings | null
   private readonly db: Db
   private readonly changed: () => void
   private running: Promise<void> | null = null
   private tip = -1
   private full = 0
 
-  constructor(db: Db, changed: () => void = () => {}) {
+  constructor(
+    db: Db,
+    changed: () => void = () => {},
+    fixed: ElectrumSettings | null = null,
+  ) {
     this.db = db
     this.changed = changed
+    this.fixed = fixed
   }
 
   start(every = MINUTE) {
@@ -188,6 +195,8 @@ export class Watcher {
   }
 
   private server(): Server | null {
+    if (this.fixed) return serverAt(this.fixed)
+
     const row = this.db
       .prepare(
         'SELECT electrum, electrum_tls AS tls, electrum_fingerprint AS fingerprint FROM settings',

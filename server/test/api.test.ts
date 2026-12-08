@@ -1,23 +1,31 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { Summary } from '../../shared/api.ts'
+import type { ElectrumSettings, Summary } from '../../shared/api.ts'
 import { server } from '../src/app.ts'
-import { hashPassword, setPassword } from '../src/auth.ts'
+import { hashPassword, Password } from '../src/auth.ts'
 import { open } from '../src/db.ts'
 import { Watcher } from '../src/chain.ts'
 import { PriceHistory } from '../src/history.ts'
 import { PriceFeed } from '../src/prices.ts'
 
+const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
 const db = open(':memory:')
-const http = server(
-  db,
-  new PriceFeed(db, []),
-  new PriceHistory(db, [], async () => new Map()),
-  new Watcher(db),
-  null,
-).listen(0, '127.0.0.1')
+const password = new Password(join(dir, 'password'))
+const serve = (watcher: Watcher) =>
+  server(
+    db,
+    password,
+    new PriceFeed(db, []),
+    new PriceHistory(db, [], async () => new Map()),
+    watcher,
+    null,
+  ).listen(0, '127.0.0.1')
+const http = serve(new Watcher(db))
 
 await once(http, 'listening')
 
@@ -57,6 +65,7 @@ after(() => {
   http.closeAllConnections()
   http.close()
   db.close()
+  rmSync(dir, { recursive: true })
 })
 
 test('signing in', async () => {
@@ -66,8 +75,9 @@ test('signing in', async () => {
   })
   assert.equal((await call('POST', '/login', { password: 'x' })).status, 503)
 
-  setPassword(db, await hashPassword('correct horse'))
+  password.set(db, await hashPassword('correct horse'))
 
+  assert.equal(statSync(join(dir, 'password')).mode & 0o777, 0o600)
   assert.equal(
     (await call('POST', '/login', { password: 'wrong' })).status,
     401,
@@ -78,8 +88,63 @@ test('signing in', async () => {
 
   assert.equal(login.status, 200)
   assert.match(login.cookie ?? '', /coincounter_session=.+; .*HttpOnly/)
+  assert.doesNotMatch(login.cookie ?? '', /Secure/)
+  assert.match(
+    (
+      await call(
+        'POST',
+        '/login',
+        { password: 'correct horse' },
+        { 'x-forwarded-proto': 'https' },
+      )
+    ).cookie ?? '',
+    /; Secure/,
+  )
   cookie = login.cookie?.split(';')[0] ?? ''
   assert.equal((await call('GET', '/summary')).status, 200)
+})
+
+test('an Electrum server set where CoinCounter runs', async () => {
+  const fixed: ElectrumSettings = {
+    address: '10.0.3.1:50001',
+    tls: false,
+    fingerprint: '',
+  }
+  const own = (await call('GET', '/settings')).body
+  const other = serve(new Watcher(db, undefined, fixed))
+
+  await once(other, 'listening')
+
+  const url = `http://127.0.0.1:${(other.address() as AddressInfo).port}/api/settings`
+  const headers = { 'content-type': 'application/json', cookie }
+
+  try {
+    const page = await (await fetch(url, { headers })).json()
+
+    assert.equal(own.electrumFixed, false)
+    assert.deepEqual(page, { ...own, electrum: fixed, electrumFixed: true })
+    assert.equal(
+      (
+        await fetch(url, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            ...page,
+            electrum: {
+              address: 'elsewhere:50002',
+              tls: true,
+              fingerprint: '',
+            },
+          }),
+        })
+      ).status,
+      204,
+    )
+    assert.deepEqual((await call('GET', '/settings')).body, own)
+  } finally {
+    other.closeAllConnections()
+    other.close()
+  }
 })
 
 test('wallets, moves and the total', async () => {

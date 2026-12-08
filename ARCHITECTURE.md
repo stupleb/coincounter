@@ -6,10 +6,12 @@
 | `server/`        | the Express 5 API on SQLite (better-sqlite3), run as TypeScript by Node   |
 | `shared/`        | the API's types and constants, and day arithmetic, imported by both sides |
 | `scripts/dev.ts` | runs the API and the app's dev server together                            |
+| `Dockerfile`     | the image: the built app and the server on Node 22, data in `/data`       |
+| `.github/`       | CI on every push and PR, and the image published on each `v*` tag         |
 
 ## Data
 
-One SQLite file, `coincounter.db` in `DATA_DIR`. `server/migrations/NNN-name.sql` run in order at startup, and `PRAGMA user_version` records the last one applied.
+One SQLite file, `coincounter.db` in `DATA_DIR`, with the password file beside it. `server/migrations/NNN-name.sql` run in order at startup, and `PRAGMA user_version` records the last one applied.
 
 | Table          | Holds                                                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -21,7 +23,6 @@ One SQLite file, `coincounter.db` in `DATA_DIR`. `server/migrations/NNN-name.sql
 | `daily_prices` | each currency's closing price for each UTC day, kept for good                                                             |
 | `settings`     | one row: whether fiat value is shown, and the Electrum server with its pinned certificate                                 |
 | `chain_txs`    | what each transaction did to a watch-only wallet, with its fee                                                            |
-| `password`     | one row: the sign-in password's scrypt hash                                                                               |
 | `sessions`     | signed-in browsers, by the SHA-256 of their token                                                                         |
 
 Amounts are whole sats in the database, the API and the ledger. The browser converts to BTC for display and input.
@@ -60,13 +61,13 @@ A wallet can be watched from a public key instead of kept by hand. `server/src/w
 
 `Watcher` (`server/src/chain.ts`) syncs every watch-only wallet with the user's own Electrum server: at startup, on each new block (it checks the tip every minute), every ten minutes, after a wallet is added or changed, and on Sync now. For each chain it asks for the history of each address until the gap limit of addresses in a row are unused, fetches each new transaction and the outputs it spends, and stores the change to the wallet and, when every input was the wallet's, the fee. A confirmed transaction takes its block's UTC day; an unconfirmed one counts as pending, outside the ledger. A sync replaces a wallet's rows, so a reorganised block corrects itself. A key for one network on a server of another is refused.
 
-`server/src/electrum.ts` speaks the Electrum protocol, JSON-RPC a line at a time, over TCP or TLS. TLS certificates are trusted on first use: Check and save in Settings pins the certificate's SHA-256 fingerprint, and a later mismatch stops syncing until the user checks again.
+`server/src/electrum.ts` speaks the Electrum protocol, JSON-RPC a line at a time, over TCP or TLS. TLS certificates are trusted on first use: Check and save in Settings pins the certificate's SHA-256 fingerprint, and a later mismatch stops syncing until the user checks again. `ELECTRUM_SERVER` (host:port, plain TCP), when set where CoinCounter runs, takes the place of the server in Settings, which then shows it read-only; the StartOS package sets it to Fulcrum or electrs on the same server.
 
 A watch-only wallet's ledger is its confirmed transactions, so it takes no balances or moves, and an import refuses rows for it; the export writes its transactions as `tx` rows with their txid, which an import skips. A transaction that one watched wallet sends and another receives names the other wallet on both sides.
 
 ## Sign-in
 
-One password, set with `npm run password`, which also ends every session. Signing in sets the `coincounter_session` cookie (HttpOnly, Secure, SameSite=Strict, 30 days) holding a random token. Five wrong passwords in 15 minutes lock sign-in, and the server refuses any write whose `Origin` names another host.
+One password, set with `npm run password` (which reads a piped password too) and kept as its scrypt hash in `DATA_DIR/password`, mode 600. Setting it ends every session. Signing in sets the `coincounter_session` cookie (HttpOnly, SameSite=Strict, 30 days) holding a random token, marked Secure when the request came over https, directly or as `X-Forwarded-Proto` says. Five wrong passwords in 15 minutes lock sign-in, and the server refuses any write whose `Origin` names another host.
 
 ## API
 
