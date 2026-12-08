@@ -1,4 +1,5 @@
 import type { Entry } from '../../shared/api.ts'
+import { after } from '../../shared/days.ts'
 
 export interface BalanceRow {
   readonly id: number
@@ -83,4 +84,33 @@ export function timeline(
         after: balance,
       }
     })
+}
+
+// What these wallets hold together at the end of each day, from their first entry through today or their last entry.
+export function daily(timelines: readonly (readonly Entry[])[], today: string) {
+  const changes = new Map<string, number>()
+
+  for (const entries of timelines) {
+    let before = 0
+
+    for (const [day, balance] of new Map(
+      entries.map(entry => [entry.day, entry.after]),
+    )) {
+      changes.set(day, (changes.get(day) ?? 0) + balance - before)
+      before = balance
+    }
+  }
+
+  const days = [...changes.keys()].sort()
+  const from = days[0] ?? today
+  const last = days.at(-1) ?? today
+  const sats: number[] = []
+  let total = 0
+
+  for (let day = from; day <= today || day <= last; day = after(day, 1)) {
+    total += changes.get(day) ?? 0
+    sats.push(total)
+  }
+
+  return { from, sats }
 }

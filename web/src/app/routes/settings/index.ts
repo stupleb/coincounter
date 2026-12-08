@@ -1,5 +1,6 @@
 import { Component, inject, resource } from '@angular/core'
 import { FormsModule } from '@angular/forms'
+import { RouterLink } from '@angular/router'
 import {
   TuiButton,
   TuiCell,
@@ -23,6 +24,7 @@ import { Display } from '../../services/display'
 @Component({
   imports: [
     FormsModule,
+    RouterLink,
     TuiButton,
     TuiCardLarge,
     TuiCell,
@@ -82,6 +84,16 @@ import { Display } from '../../services/display'
       } @else {
         <tui-loader />
       }
+      <footer>
+        <a
+          tuiButton
+          appearance="secondary"
+          iconStart="@tui.history"
+          routerLink="/settings/prices"
+        >
+          {{ 'Price history' | i18n }}
+        </a>
+      </footer>
     </section>
     <section tuiCardLarge appearance="floating">
       <header tuiHeader="h6">

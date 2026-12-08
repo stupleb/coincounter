@@ -1,16 +1,22 @@
 import type {
   BalanceFields,
+  Coverage,
   Currency,
+  DailyPrice,
+  Entry,
   MoveFields,
   NewWallet,
+  Price,
+  Series,
   Settings,
   Summary,
   WalletFields,
   WalletPage,
   WalletType,
 } from '../../shared/api.ts'
+import { after, toDay } from '../../shared/days.ts'
 import type { Db } from './db.ts'
-import { timeline, type BalanceRow, type MoveRow } from './ledger.ts'
+import { daily, timeline, type BalanceRow, type MoveRow } from './ledger.ts'
 import { fail } from './problem.ts'
 
 interface WalletRow {
@@ -20,6 +26,13 @@ interface WalletRow {
   readonly notes: string
   readonly archived: number
   readonly excluded: number
+}
+
+interface PriceRow {
+  readonly currency: Currency
+  readonly price: number
+  readonly sources: string
+  readonly fetched_at: string
 }
 
 const walletParams = (wallet: WalletFields) => ({
@@ -48,13 +61,18 @@ export class Store {
   }
 
   summary(): Summary {
-    const wallets = this.ledger().map(({ wallet }) => wallet)
+    const ledger = this.ledger()
+    const counted = ledger.filter(({ wallet }) => !wallet.excluded)
+    const prices = this.prices()
 
     return {
-      total: wallets
-        .filter(wallet => !wallet.excluded)
-        .reduce((total, wallet) => total + wallet.sats, 0),
-      wallets,
+      total: counted.reduce((total, { wallet }) => total + wallet.sats, 0),
+      wallets: ledger.map(({ wallet }) => wallet),
+      prices,
+      series: this.series(
+        counted.map(({ entries }) => entries),
+        prices,
+      ),
     }
   }
 
@@ -62,8 +80,67 @@ export class Store {
     const { wallet, entries } =
       this.ledger().find(({ wallet }) => wallet.id === id) ??
       fail(404, 'Not found')
+    const prices = this.prices()
 
-    return { wallet, entries: entries.toReversed() }
+    return {
+      wallet,
+      entries: entries.toReversed(),
+      prices,
+      series: this.series([entries], prices),
+    }
+  }
+
+  coverage(): Coverage[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT c.code AS currency, c.tracked, min(d.day) AS first, max(d.day) AS last,
+                  count(d.day) AS days, count(d.day) FILTER (WHERE d.source = 'derived') AS derived
+           FROM currencies c LEFT JOIN daily_prices d ON d.currency = c.code
+           GROUP BY c.code ORDER BY c.position`,
+        )
+        .all() as (Omit<Coverage, 'tracked'> & { tracked: number })[]
+    ).map(row => ({ ...row, tracked: !!row.tracked }))
+  }
+
+  // Newest first.
+  dailyPrices(currency: Currency): DailyPrice[] {
+    return (
+      this.db
+        .prepare(
+          'SELECT day, price, source, detail FROM daily_prices WHERE currency = ? ORDER BY day DESC',
+        )
+        .all(currency) as {
+        day: string
+        price: number
+        source: string
+        detail: string
+      }[]
+    ).map(({ day, price, source, detail }) => ({
+      day,
+      price,
+      derived: source === 'derived',
+      exchanges: source === 'derived' ? [] : (JSON.parse(detail) as string[]),
+    }))
+  }
+
+  // The latest price in each tracked currency, none while fiat is off.
+  prices(): Price[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT p.currency, p.price, p.sources, p.fetched_at
+           FROM prices p JOIN currencies c ON c.code = p.currency JOIN settings s
+           WHERE c.tracked = 1 AND s.fiat = 1
+           ORDER BY c.position`,
+        )
+        .all() as PriceRow[]
+    ).map(row => ({
+      currency: row.currency,
+      price: row.price,
+      sources: JSON.parse(row.sources) as string[],
+      fetchedAt: row.fetched_at,
+    }))
   }
 
   addWallet(wallet: NewWallet): number {
@@ -251,6 +328,38 @@ export class Store {
         }
       }
     })()
+  }
+
+  private series(
+    timelines: readonly (readonly Entry[])[],
+    prices: readonly Price[],
+  ): Series {
+    const today = toDay(Date.now())
+    const { from, sats } = daily(timelines, today)
+    const kept = this.db.prepare(
+      'SELECT day, price FROM daily_prices WHERE currency = ? AND day >= ?',
+    )
+
+    return {
+      from,
+      sats,
+      fiat: prices.map(({ currency, price }) => {
+        const closes = new Map(
+          (kept.all(currency, from) as { day: string; price: number }[]).map(
+            row => [row.day, row.price],
+          ),
+        )
+
+        return {
+          currency,
+          prices: sats.map((_, index) => {
+            const day = after(from, index)
+
+            return closes.get(day) ?? (day === today ? price : null)
+          }),
+        }
+      }),
+    }
   }
 
   private insertBalance(wallet: number, balance: BalanceFields) {

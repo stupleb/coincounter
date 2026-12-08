@@ -3,6 +3,9 @@ import { inject, Injectable } from '@angular/core'
 import { firstValueFrom } from 'rxjs'
 import type {
   BalanceFields,
+  Coverage,
+  Currency,
+  DailyPrice,
   MoveFields,
   NewWallet,
   Session,
@@ -70,6 +73,14 @@ export class Api {
 
   deleteMove(id: number) {
     return this.call('DELETE', `/moves/${id}`)
+  }
+
+  history() {
+    return this.call<Coverage[]>('GET', '/history')
+  }
+
+  dailyPrices(currency: Currency) {
+    return this.call<DailyPrice[]>('GET', `/history/${currency}`)
   }
 
   settings() {

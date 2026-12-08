@@ -7,6 +7,8 @@ import { resolve } from 'node:path'
 import type { ErrorResponse } from '../../shared/api.ts'
 import { api } from './api.ts'
 import type { Db } from './db.ts'
+import type { PriceHistory } from './history.ts'
+import type { PriceFeed } from './prices.ts'
 import { fail, Problem } from './problem.ts'
 
 const CSP = [
@@ -23,7 +25,12 @@ const CSP = [
 ].join('; ')
 
 // Serves the API, and the built app from `browser` when given.
-export function server(db: Db, browser: string | null) {
+export function server(
+  db: Db,
+  feed: PriceFeed,
+  history: PriceHistory,
+  browser: string | null,
+) {
   const app = express()
 
   app.disable('x-powered-by')
@@ -56,7 +63,7 @@ export function server(db: Db, browser: string | null) {
       response.set('cache-control', 'no-store')
       next()
     },
-    api(db),
+    api(db, feed, history),
   )
 
   if (browser) {

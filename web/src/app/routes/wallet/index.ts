@@ -1,4 +1,5 @@
 import { Component, inject, input, resource } from '@angular/core'
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { Router, RouterLink } from '@angular/router'
 import {
   TuiButton,
@@ -12,16 +13,18 @@ import {
 } from '@taiga-ui/core'
 import { TUI_CONFIRM, TuiAvatar, TuiBadge } from '@taiga-ui/kit'
 import { TuiBlockStatus, TuiCardLarge, TuiHeader } from '@taiga-ui/layout'
-import { filter } from 'rxjs'
+import { filter, interval } from 'rxjs'
 import type {
   BalanceEntry,
   Entry,
   MoveEntry,
   Wallet,
 } from '../../../../../shared/api'
+import { Chart } from '../../components/chart'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
 import { I18n, i18nPipe, type i18nKey, type Params } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
+import { FiatPipe } from '../../pipes/fiat'
 import { Actions } from '../../services/actions'
 import { Api } from '../../services/api'
 import { escape } from '../../utils/html'
@@ -32,6 +35,8 @@ import { MOVE_DIALOG } from './move-dialog'
 @Component({
   imports: [
     AmountPipe,
+    Chart,
+    FiatPipe,
     RouterLink,
     TuiAvatar,
     TuiBadge,
@@ -48,7 +53,12 @@ import { MOVE_DIALOG } from './move-dialog'
     i18nPipe,
   ],
   template: `
-    @if (page.value(); as page) {
+    @if (page.error()) {
+      <tui-block-status>
+        <h2>{{ 'Not found' | i18n }}</h2>
+        <a tuiButton routerLink="/wallets">{{ 'All wallets' | i18n }}</a>
+      </tui-block-status>
+    } @else if (page.value(); as page) {
       @let wallet = page.wallet;
       <header tuiHeader>
         <hgroup tuiTitle>
@@ -90,6 +100,9 @@ import { MOVE_DIALOG } from './move-dialog'
         </aside>
       </header>
       <p tuiHeader="h3" class="g-headline">{{ wallet.sats | amount }}</p>
+      @if (page.prices.length) {
+        <p tuiSubtitle>{{ wallet.sats | fiat: page.prices }}</p>
+      }
       @if (wallet.notes) {
         <p>{{ wallet.notes }}</p>
       }
@@ -112,6 +125,9 @@ import { MOVE_DIALOG } from './move-dialog'
           {{ 'Move' | i18n }}
         </button>
       </p>
+      @if (page.series.sats.length > 1) {
+        <section class="chart" [appChart]="page.series"></section>
+      }
       <h2 tuiHeader="h6">{{ 'History' | i18n }}</h2>
       <section tuiCardLarge="compact" appearance="floating">
         @for (entry of page.entries; track entry.kind + entry.id) {
@@ -181,11 +197,6 @@ import { MOVE_DIALOG } from './move-dialog'
           </tui-block-status>
         }
       </section>
-    } @else if (page.error()) {
-      <tui-block-status>
-        <h2>{{ 'Not found' | i18n }}</h2>
-        <a tuiButton routerLink="/wallets">{{ 'All wallets' | i18n }}</a>
-      </tui-block-status>
     } @else {
       <tui-loader size="l" />
     }
@@ -195,6 +206,10 @@ import { MOVE_DIALOG } from './move-dialog'
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem;
+    }
+
+    .chart {
+      margin-block-end: 0.75rem;
     }
 
     .change {
@@ -223,6 +238,9 @@ export default class WalletView {
     params: () => Number(this.id()),
     loader: ({ params }) => this.api.wallet(params),
   })
+  private readonly refresh = interval(60_000)
+    .pipe(takeUntilDestroyed())
+    .subscribe(() => this.page.reload())
 
   public readonly id = input('')
 

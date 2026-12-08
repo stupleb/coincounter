@@ -1,8 +1,8 @@
 # CoinCounter
 
-Records how much bitcoin sits in each of your wallets and adds it up: balances entered by date, moves between wallets with their fees, and every wallet's history.
+Records how much bitcoin sits in each of your wallets and adds it up: balances entered by date, moves between wallets with their fees, every wallet's history, its value in the fiat currencies you track, charts of the total and each wallet over time in bitcoin or fiat, a daily price record of its own that Settings can show, and a CSV export.
 
-A single-user web app: an Angular + Taiga UI front end on a Node API with a SQLite database. Planned: fiat value from exchanges, charts, CSV import and export, watch-only wallets from an xpub, and a StartOS package.
+A single-user web app: an Angular + Taiga UI front end on a Node API with a SQLite database. Planned: CSV import, watch-only wallets from an xpub, and a StartOS package.
 
 ## Develop
 

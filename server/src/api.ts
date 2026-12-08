@@ -20,6 +20,8 @@ import {
 } from './auth.ts'
 import { ledgerCsv } from './csv.ts'
 import type { Db } from './db.ts'
+import type { PriceHistory } from './history.ts'
+import type { PriceFeed } from './prices.ts'
 import { fail } from './problem.ts'
 import { Store } from './store.ts'
 
@@ -103,7 +105,7 @@ const id = (request: Request) =>
 
 const body = (request: Request) => record(request.body ?? {})
 
-export function api(db: Db) {
+export function api(db: Db, feed: PriceFeed, history: PriceHistory) {
   const store = new Store(db)
   const router = express.Router()
   let failures: number[] = []
@@ -152,6 +154,17 @@ export function api(db: Db) {
   router.use((request, _, next) =>
     signedIn(db, sessionToken(request)) ? next() : fail(401, 'Signed out'),
   )
+
+  // A change may reach back to days without a kept price.
+  router.use((request, response, next) => {
+    if (request.method !== 'GET') {
+      response.on('finish', () => {
+        if (response.statusCode < 300) void history.record()
+      })
+    }
+
+    next()
+  })
 
   router.get('/summary', (_, response) => {
     response.json(store.summary())
@@ -219,6 +232,19 @@ export function api(db: Db) {
       .send(ledgerCsv(store.ledger()))
   })
 
+  router.get('/history', (_, response) => {
+    response.json(store.coverage())
+  })
+
+  router.get('/history/:currency', (request, response) => {
+    response.json(
+      store.dailyPrices(
+        CURRENCIES.find(code => code === request.params['currency']) ??
+          fail(404, 'Not found'),
+      ),
+    )
+  })
+
   router.get('/settings', (_, response) => {
     response.json(store.settings())
   })
@@ -233,6 +259,7 @@ export function api(db: Db) {
       fiat: flag(fields['fiat']),
       currencies: CURRENCIES.filter(code => codes.includes(code)),
     })
+    void feed.refresh()
     response.status(204).end()
   })
 

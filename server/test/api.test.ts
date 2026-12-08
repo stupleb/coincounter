@@ -6,9 +6,16 @@ import type { Summary } from '../../shared/api.ts'
 import { server } from '../src/app.ts'
 import { hashPassword, setPassword } from '../src/auth.ts'
 import { open } from '../src/db.ts'
+import { PriceHistory } from '../src/history.ts'
+import { PriceFeed } from '../src/prices.ts'
 
 const db = open(':memory:')
-const http = server(db, null).listen(0, '127.0.0.1')
+const http = server(
+  db,
+  new PriceFeed(db, []),
+  new PriceHistory(db, [], async () => new Map()),
+  null,
+).listen(0, '127.0.0.1')
 
 await once(http, 'listening')
 
@@ -164,6 +171,70 @@ test('exporting every wallet as CSV', async () => {
     '2026-02-01,Hot wallet,hardware,move_out,0.10000000,0.00002000,false,-0.10002000,0.39998000,Cold storage,,false,false,',
     '',
   ])
+})
+
+test('the kept daily prices', async () => {
+  db.prepare(
+    `INSERT INTO daily_prices VALUES
+       ('USD', '2026-12-06', 100, 'exchange', '["A","B"]'),
+       ('USD', '2026-12-07', 110, 'exchange', '["A"]'),
+       ('CAD', '2026-12-07', 150, 'derived', 'USD × ECB')`,
+  ).run()
+
+  const coverage = (await call('GET', '/history')).body
+
+  assert.deepEqual(coverage[0], {
+    currency: 'USD',
+    tracked: true,
+    first: '2026-12-06',
+    last: '2026-12-07',
+    days: 2,
+    derived: 0,
+  })
+  assert.deepEqual(coverage[3], {
+    currency: 'CAD',
+    tracked: false,
+    first: '2026-12-07',
+    last: '2026-12-07',
+    days: 1,
+    derived: 1,
+  })
+  assert.deepEqual((await call('GET', '/history/USD')).body, [
+    { day: '2026-12-07', price: 110, derived: false, exchanges: ['A'] },
+    { day: '2026-12-06', price: 100, derived: false, exchanges: ['A', 'B'] },
+  ])
+  assert.deepEqual((await call('GET', '/history/CAD')).body, [
+    { day: '2026-12-07', price: 150, derived: true, exchanges: [] },
+  ])
+  assert.equal((await call('GET', '/history/XYZ')).status, 404)
+})
+
+test('each day’s balance, priced where a price is known', async () => {
+  db.prepare("INSERT INTO prices VALUES ('USD', 120, '[\"A\"]', ?)").run(
+    new Date().toISOString(),
+  )
+
+  const { series, total, wallets } = (await call('GET', '/summary'))
+    .body as Summary
+  const index = (day: string) =>
+    (Date.parse(day) - Date.parse(series.from)) / 86_400_000
+  const usd = series.fiat.find(({ currency }) => currency === 'USD')
+
+  assert.equal(series.from, '2026-01-01')
+  assert.equal(
+    series.sats.length,
+    index(new Date().toISOString().slice(0, 10)) + 1,
+  )
+  assert.equal(series.sats.at(-1), total)
+  assert.equal(usd?.prices[index('2026-12-05')], null)
+  assert.equal(usd?.prices[index('2026-12-06')], 100)
+  assert.equal(usd?.prices[index('2026-12-07')], 110)
+  assert.equal(usd?.prices.at(-1), 120)
+
+  const excluded = wallets.find(wallet => wallet.excluded)
+  const page = (await call('GET', `/wallets/${excluded?.id}`)).body
+
+  assert.equal(page.series.sats.at(-1), excluded?.sats)
 })
 
 test('five wrong passwords lock sign-in', async () => {

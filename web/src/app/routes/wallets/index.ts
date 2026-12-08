@@ -7,6 +7,7 @@ import {
   resource,
   signal,
 } from '@angular/core'
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import {
@@ -17,14 +18,17 @@ import {
 } from '@taiga-ui/core'
 import { TuiAvatar, TuiFilter, TuiSegmented } from '@taiga-ui/kit'
 import { TuiBlockStatus, TuiCardLarge, TuiHeader } from '@taiga-ui/layout'
+import { interval } from 'rxjs'
 import {
   WALLET_TYPES,
   type Wallet,
   type WalletType,
 } from '../../../../../shared/api'
+import { Chart } from '../../components/chart'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
 import { I18n, i18nPipe, type i18nKey } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
+import { FiatPipe, RatePipe, WhenPipe } from '../../pipes/fiat'
 import { Api } from '../../services/api'
 import { Display, type Sort } from '../../services/display'
 import { TYPES } from '../../utils/wallet-types'
@@ -39,6 +43,10 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
 @Component({
   imports: [
     AmountPipe,
+    Chart,
+    FiatPipe,
+    RatePipe,
+    WhenPipe,
     FormsModule,
     NgTemplateOutlet,
     RouterLink,
@@ -55,11 +63,27 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
     i18nPipe,
   ],
   template: `
-    @if (summary.value(); as summary) {
+    @if (summary.error()) {
+      <tui-block-status>
+        <h2>{{ 'Something went wrong.' | i18n }}</h2>
+        <button tuiButton type="button" (click)="summary.reload()">
+          {{ 'Try again' | i18n }}
+        </button>
+      </tui-block-status>
+    } @else if (summary.value(); as summary) {
       <header tuiHeader>
         <hgroup tuiTitle>
           <p tuiCaption>{{ 'Total' | i18n }}</p>
           <h1 class="g-headline">{{ summary.total | amount }}</h1>
+          @if (summary.prices.length) {
+            <p tuiSubtitle>{{ summary.total | fiat: summary.prices }}</p>
+            <p tuiSubtitle>
+              <small>
+                {{ summary.prices | rate
+                }}{{ summary.prices[0].fetchedAt | when }}
+              </small>
+            </p>
+          }
           @if (selected().length) {
             <p tuiSubtitle>
               {{
@@ -75,6 +99,9 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
           </button>
         </aside>
       </header>
+      @if (summary.series.sats.length > 1) {
+        <section class="chart" [appChart]="summary.series"></section>
+      }
       @if (summary.wallets.length > 1) {
         <div class="tools">
           @if (present().length > 1) {
@@ -163,13 +190,6 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
           </button>
         </tui-block-status>
       }
-    } @else if (summary.error()) {
-      <tui-block-status>
-        <h2>{{ 'Something went wrong.' | i18n }}</h2>
-        <button tuiButton type="button" (click)="summary.reload()">
-          {{ 'Try again' | i18n }}
-        </button>
-      </tui-block-status>
     } @else {
       <tui-loader size="l" />
     }
@@ -177,7 +197,11 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
       @if (wallets.length) {
         <section tuiCardLarge="compact" appearance="floating">
           @for (wallet of wallets; track wallet.id) {
-            <a [appWallet]="wallet" [routerLink]="['/wallets', wallet.id]"></a>
+            <a
+              [appWallet]="wallet"
+              [price]="summary.value()?.prices?.[0]"
+              [routerLink]="['/wallets', wallet.id]"
+            ></a>
           }
         </section>
       }
@@ -187,6 +211,10 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
     header,
     h2 {
       margin-block: 1.5rem 0.75rem;
+    }
+
+    .chart {
+      margin-block-end: 0.75rem;
     }
 
     .tools {
@@ -217,6 +245,9 @@ export default class Wallets {
     this.i18n.t(TYPES[$implicit].label)
   protected readonly summary = resource({ loader: () => this.api.summary() })
   protected readonly archived = signal(false)
+  private readonly refresh = interval(60_000)
+    .pipe(takeUntilDestroyed())
+    .subscribe(() => this.summary.reload())
   protected readonly selected = computed(() =>
     WALLET_TYPES.filter(type => (this.type() ?? '').split(',').includes(type)),
   )

@@ -28,4 +28,5 @@ REST under `/api` on the same origin, through `Api` (`web/src/app/services/api.t
 - A page's main figure takes `g-headline`, which sets it in amber on one line.
 - Amounts render through `| amount` and are typed into `tuiInputNumber` under `AMOUNT_FORMAT`, both in the unit `Display` holds.
 - Dates show as `YYYY-MM-DD` in every language.
+- A template tests a resource's `error()` or `hasValue()` before reading its `value()`, which throws once the request has failed.
 - Text that reaches Taiga as a string (toasts, dialog labels) goes through `escape()`, since Taiga renders it as HTML.

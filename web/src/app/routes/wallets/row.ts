@@ -1,14 +1,15 @@
 import { Component, input } from '@angular/core'
 import { TuiCell, TuiTitle } from '@taiga-ui/core'
 import { TuiAvatar } from '@taiga-ui/kit'
-import type { Wallet } from '../../../../../shared/api'
+import type { Price, Wallet } from '../../../../../shared/api'
 import { i18nPipe } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
+import { FiatPipe } from '../../pipes/fiat'
 import { TYPES } from '../../utils/wallet-types'
 
 @Component({
   selector: 'a[appWallet]',
-  imports: [AmountPipe, TuiAvatar, TuiTitle, i18nPipe],
+  imports: [AmountPipe, FiatPipe, TuiAvatar, TuiTitle, i18nPipe],
   hostDirectives: [TuiCell],
   template: `
     <span appearance="secondary" [tuiAvatar]="types[wallet().type].icon"></span>
@@ -26,9 +27,19 @@ import { TYPES } from '../../utils/wallet-types'
         </span>
       </span>
     </span>
-    <b>{{ wallet().sats | amount }}</b>
+    <span tuiTitle class="amount">
+      <b>{{ wallet().sats | amount }}</b>
+      @if (price(); as price) {
+        <span tuiSubtitle>{{ wallet().sats | fiat: price }}</span>
+      }
+    </span>
   `,
   styles: `
+    .amount {
+      flex: none;
+      text-align: end;
+    }
+
     b,
     time {
       white-space: nowrap;
@@ -43,4 +54,5 @@ export class WalletRow {
   protected readonly types = TYPES
 
   public readonly wallet = input.required<Wallet>({ alias: 'appWallet' })
+  public readonly price = input<Price>()
 }

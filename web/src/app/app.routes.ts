@@ -17,6 +17,10 @@ export const routes: Routes = [
       { path: 'wallets', loadComponent: () => import('./routes/wallets') },
       { path: 'wallets/:id', loadComponent: () => import('./routes/wallet') },
       { path: 'settings', loadComponent: () => import('./routes/settings') },
+      {
+        path: 'settings/prices',
+        loadComponent: () => import('./routes/prices'),
+      },
       { path: '**', redirectTo: 'wallets' },
     ],
   },

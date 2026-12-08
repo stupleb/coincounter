@@ -80,14 +80,53 @@ export interface MoveEntry extends MoveFields, Change {
 
 export type Entry = BalanceEntry | MoveEntry
 
+export interface Price {
+  readonly currency: Currency
+  readonly price: number
+  readonly sources: readonly string[]
+  readonly fetchedAt: string
+}
+
+// How much of the daily record CoinCounter keeps for one currency.
+export interface Coverage {
+  readonly currency: Currency
+  readonly tracked: boolean
+  readonly first: string | null
+  readonly last: string | null
+  readonly days: number
+  readonly derived: number
+}
+
+export interface DailyPrice {
+  readonly day: string
+  readonly price: number
+  readonly derived: boolean
+  readonly exchanges: readonly string[]
+}
+
+// Index i of every array is the day `from` + i, through today or the last entry if later.
+export interface Series {
+  readonly from: string
+  readonly sats: readonly number[]
+  readonly fiat: readonly {
+    readonly currency: Currency
+    // The day's kept close, today's live price, or null.
+    readonly prices: readonly (number | null)[]
+  }[]
+}
+
 export interface Summary {
   readonly total: number
   readonly wallets: readonly Wallet[]
+  readonly prices: readonly Price[]
+  readonly series: Series
 }
 
 export interface WalletPage {
   readonly wallet: Wallet
   readonly entries: readonly Entry[]
+  readonly prices: readonly Price[]
+  readonly series: Series
 }
 
 export interface Settings {
