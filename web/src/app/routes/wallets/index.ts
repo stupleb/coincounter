@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common'
 import { Component, computed, inject, resource, signal } from '@angular/core'
+import { FormsModule } from '@angular/forms'
 import { Router, RouterLink } from '@angular/router'
 import {
   TuiButton,
@@ -7,17 +8,26 @@ import {
   TuiLoader,
   TuiTitle,
 } from '@taiga-ui/core'
-import { TuiAvatar } from '@taiga-ui/kit'
+import { TuiAvatar, TuiSegmented } from '@taiga-ui/kit'
 import { TuiBlockStatus, TuiCardLarge, TuiHeader } from '@taiga-ui/layout'
+import type { Wallet } from '../../../../../shared/api'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
-import { i18nPipe } from '../../i18n/i18n'
+import { I18n, i18nPipe, type i18nKey } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
 import { Api } from '../../services/api'
+import { Display, type Sort } from '../../services/display'
 import { WalletRow } from './row'
+
+const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
+  { sort: 'name', label: 'Name' },
+  { sort: 'sats', label: 'Amount' },
+  { sort: 'updated', label: 'Updated' },
+]
 
 @Component({
   imports: [
     AmountPipe,
+    FormsModule,
     NgTemplateOutlet,
     RouterLink,
     TuiAvatar,
@@ -26,6 +36,7 @@ import { WalletRow } from './row'
     TuiCardLarge,
     TuiHeader,
     TuiLoader,
+    TuiSegmented,
     TuiTitle,
     WalletRow,
     i18nPipe,
@@ -43,6 +54,38 @@ import { WalletRow } from './row'
           </button>
         </aside>
       </header>
+      @if (summary.wallets.length > 1) {
+        <div class="order">
+          <tui-segmented size="s" [attr.aria-label]="'Sort by' | i18n">
+            @for (option of sorts; track option.sort) {
+              <label>
+                <input
+                  type="radio"
+                  name="sort"
+                  [value]="option.sort"
+                  [ngModel]="display.sort()"
+                  (ngModelChange)="display.sortBy($event)"
+                />
+                {{ option.label | i18n }}
+              </label>
+            }
+          </tui-segmented>
+          <button
+            tuiIconButton
+            appearance="secondary"
+            size="s"
+            type="button"
+            [iconStart]="
+              display.descending()
+                ? '@tui.arrow-down-wide-narrow'
+                : '@tui.arrow-down-narrow-wide'
+            "
+            (click)="display.descending.set(!display.descending())"
+          >
+            {{ (display.descending() ? 'Descending' : 'Ascending') | i18n }}
+          </button>
+        </div>
+      }
       @if (summary.wallets.length) {
         <ng-container
           *ngTemplateOutlet="list; context: { $implicit: groups().counted }"
@@ -111,22 +154,48 @@ import { WalletRow } from './row'
     h2 {
       margin-block: 1.5rem 0.75rem;
     }
+
+    .order {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      margin-block-end: 0.75rem;
+    }
   `,
 })
 export default class Wallets {
   private readonly api = inject(Api)
   private readonly dialogs = inject(TuiDialogService)
   private readonly router = inject(Router)
+  private readonly i18n = inject(I18n)
 
+  protected readonly display = inject(Display)
+  protected readonly sorts = SORTS
   protected readonly summary = resource({ loader: () => this.api.summary() })
   protected readonly archived = signal(false)
-  protected readonly groups = computed(
-    (wallets = this.summary.value()?.wallets ?? []) => ({
+  protected readonly groups = computed(() => {
+    const names = new Intl.Collator(this.i18n.language(), {
+      numeric: true,
+      sensitivity: 'base',
+    })
+    const compare: Record<Sort, (a: Wallet, b: Wallet) => number> = {
+      name: (a, b) => names.compare(a.name, b.name),
+      sats: (a, b) => a.sats - b.sats,
+      updated: (a, b) => (a.updated ?? '').localeCompare(b.updated ?? ''),
+    }
+    const direction = this.display.descending() ? -1 : 1
+    const wallets = [...(this.summary.value()?.wallets ?? [])].sort(
+      (a, b) =>
+        direction * compare[this.display.sort()](a, b) ||
+        names.compare(a.name, b.name),
+    )
+
+    return {
       counted: wallets.filter(wallet => !wallet.archived && !wallet.excluded),
       excluded: wallets.filter(wallet => !wallet.archived && wallet.excluded),
       archived: wallets.filter(wallet => wallet.archived),
-    }),
-  )
+    }
+  })
 
   protected add() {
     this.dialogs

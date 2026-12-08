@@ -84,4 +84,8 @@ export default {
   81: 'Unidad',
   82: 'Idioma',
   86: 'Fuera del total',
+  87: 'Ordenar por',
+  88: 'Actualización',
+  89: 'Ascendente',
+  90: 'Descendente',
 } satisfies Dictionary

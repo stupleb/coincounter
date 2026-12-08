@@ -3,11 +3,15 @@ import { WA_LOCAL_STORAGE } from '@ng-web-apis/common'
 import { TUI_NUMBER_FORMAT } from '@taiga-ui/core'
 
 export type Unit = 'btc' | 'sats'
+export type Sort = 'name' | 'sats' | 'updated'
 
 const UNIT = 'coincounter.unit'
 const HIDDEN = 'coincounter.hidden'
+const SORT = 'coincounter.sort'
+const DESCENDING = 'coincounter.descending'
+const SORTS: readonly Sort[] = ['name', 'sats', 'updated']
 
-// How this browser shows amounts.
+// How this browser shows amounts and orders wallets.
 @Injectable({ providedIn: 'root' })
 export class Display {
   private readonly storage = inject(WA_LOCAL_STORAGE)
@@ -16,12 +20,24 @@ export class Display {
     this.storage?.getItem(UNIT) === 'sats' ? 'sats' : 'btc',
   )
   readonly hidden = signal(this.storage?.getItem(HIDDEN) === 'true')
+  readonly sort = signal<Sort>(
+    SORTS.find(sort => sort === this.storage?.getItem(SORT)) ?? 'name',
+  )
+  readonly descending = signal(this.storage?.getItem(DESCENDING) === 'true')
 
   constructor() {
     effect(() => {
       this.storage?.setItem(UNIT, this.unit())
       this.storage?.setItem(HIDDEN, String(this.hidden()))
+      this.storage?.setItem(SORT, this.sort())
+      this.storage?.setItem(DESCENDING, String(this.descending()))
     })
+  }
+
+  // Names start A to Z; amounts and dates start with the largest and newest.
+  sortBy(sort: Sort) {
+    this.sort.set(sort)
+    this.descending.set(sort !== 'name')
   }
 
   toSats(amount: number) {

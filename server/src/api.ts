@@ -142,12 +142,10 @@ export function api(db: Db) {
 
   router.post('/logout', (request, response) => {
     endSession(db, sessionToken(request))
-    response
-      .clearCookie(COOKIE, { path: '/' })
-      .json({
-        configured: configured(db),
-        authenticated: false,
-      } satisfies Session)
+    response.clearCookie(COOKIE, { path: '/' }).json({
+      configured: configured(db),
+      authenticated: false,
+    } satisfies Session)
   })
 
   router.use((request, _, next) =>

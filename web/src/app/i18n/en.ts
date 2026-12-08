@@ -83,4 +83,8 @@ export const ENGLISH = {
   'Unit': 81,
   'Language': 82,
   'Not counted': 86,
+  'Sort by': 87,
+  'Updated': 88,
+  'Ascending': 89,
+  'Descending': 90,
 } as const
