@@ -90,4 +90,7 @@ export default {
   90: 'Descendente',
   91: 'Filtrar por tipo',
   92: '{amount} en los monederos mostrados',
+  93: 'Datos',
+  94: 'Descarga todos los monederos y su historial completo en un archivo CSV.',
+  95: 'Exportar CSV',
 } satisfies Dictionary

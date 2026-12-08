@@ -199,7 +199,7 @@ export class Store {
     })()
   }
 
-  private ledger() {
+  ledger() {
     const wallets = this.db
       .prepare(
         `SELECT id, name, type, notes, archived, excluded

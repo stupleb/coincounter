@@ -39,4 +39,6 @@ One password, set with `npm run password`, which also ends every session. Signin
 
 JSON under `/api`. Every error is `{ error, params? }`, where `error` is an English message that is also a key of the app's i18n dictionaries, and `params` fills its `{placeholders}`.
 
+`GET /api/export.csv` downloads every wallet's history as RFC 4180 CSV: one row per entry, oldest first within each wallet, with a move on both of its wallets' rows. Amounts are BTC with 8 decimals, and text that a spreadsheet would read as a formula starts with an apostrophe.
+
 The front end's own facts are in `FRONTEND.md`.

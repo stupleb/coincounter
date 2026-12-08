@@ -1,6 +1,7 @@
 import { Component, inject, resource } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import {
+  TuiButton,
   TuiCell,
   TuiCheckbox,
   TuiLabel,
@@ -22,6 +23,7 @@ import { Display } from '../../services/display'
 @Component({
   imports: [
     FormsModule,
+    TuiButton,
     TuiCardLarge,
     TuiCell,
     TuiCheckbox,
@@ -133,6 +135,29 @@ import { Display } from '../../services/display'
           </label>
         </tui-segmented>
       </div>
+    </section>
+    <section tuiCardLarge appearance="floating">
+      <header tuiHeader="h6">
+        <hgroup tuiTitle>
+          <h2>{{ 'Data' | i18n }}</h2>
+          <p tuiSubtitle>
+            {{
+              'Download every wallet and its full history as a CSV file.' | i18n
+            }}
+          </p>
+        </hgroup>
+      </header>
+      <footer>
+        <a
+          tuiButton
+          appearance="secondary"
+          iconStart="@tui.download"
+          href="/api/export.csv"
+          download
+        >
+          {{ 'Export CSV' | i18n }}
+        </a>
+      </footer>
     </section>
   `,
   styles: `

@@ -89,4 +89,7 @@ export const ENGLISH = {
   'Descending': 90,
   'Filter by type': 91,
   '{amount} in the wallets shown': 92,
+  'Data': 93,
+  'Download every wallet and its full history as a CSV file.': 94,
+  'Export CSV': 95,
 } as const

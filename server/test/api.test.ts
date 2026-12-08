@@ -140,6 +140,32 @@ test('refusals', async () => {
   assert.equal((await call('GET', '/wallets/999')).status, 404)
 })
 
+test('exporting every wallet as CSV', async () => {
+  await call('POST', '/wallets', {
+    ...wallet('=Danger, "quoted"', 0),
+    balance: { day: '2026-01-01', sats: 1, note: '-note' },
+  })
+
+  const response = await fetch(`${base}/export.csv`, { headers: { cookie } })
+  const lines = (await response.text()).split('\r\n')
+
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type') ?? '', /^text\/csv/)
+  assert.match(
+    response.headers.get('content-disposition') ?? '',
+    /^attachment; filename=coincounter-\d{4}-\d{2}-\d{2}\.csv$/,
+  )
+  assert.deepEqual(lines, [
+    'date,wallet,wallet_type,entry,amount,fee,fee_from_amount,change,balance,other_wallet,note,wallet_archived,wallet_excluded,wallet_notes',
+    `2026-01-01,"'=Danger, ""quoted""",hardware,balance,0.00000001,,,0.00000001,0.00000001,,'-note,false,false,`,
+    '2026-01-01,Cold storage,hardware,balance,1.20000000,,,1.20000000,1.20000000,,,false,true,',
+    '2026-02-01,Cold storage,hardware,move_in,0.10000000,0.00002000,false,0.10000000,1.30000000,Hot wallet,,false,true,',
+    '2026-01-01,Hot wallet,hardware,balance,0.50000000,,,0.50000000,0.50000000,,,false,false,',
+    '2026-02-01,Hot wallet,hardware,move_out,0.10000000,0.00002000,false,-0.10002000,0.39998000,Cold storage,,false,false,',
+    '',
+  ])
+})
+
 test('five wrong passwords lock sign-in', async () => {
   for (let attempt = 0; attempt < 5; attempt++) {
     await call('POST', '/login', { password: 'wrong' })

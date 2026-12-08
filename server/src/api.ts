@@ -18,6 +18,7 @@ import {
   signedIn,
   startSession,
 } from './auth.ts'
+import { ledgerCsv } from './csv.ts'
 import type { Db } from './db.ts'
 import { fail } from './problem.ts'
 import { Store } from './store.ts'
@@ -210,6 +211,12 @@ export function api(db: Db) {
   router.delete('/moves/:id', (request, response) => {
     store.deleteMove(id(request))
     response.status(204).end()
+  })
+
+  router.get('/export.csv', (_, response) => {
+    response
+      .attachment(`coincounter-${new Date().toISOString().slice(0, 10)}.csv`)
+      .send(ledgerCsv(store.ledger()))
   })
 
   router.get('/settings', (_, response) => {
