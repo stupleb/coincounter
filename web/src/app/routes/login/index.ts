@@ -38,7 +38,7 @@ import { Session } from '../../services/session'
       (submit.prevent)="submit()"
     >
       <header tuiHeader>
-        <h1 tuiTitle>CoinCounter</h1>
+        <h1 tuiTitle class="g-headline">CoinCounter</h1>
       </header>
       @if (!session.state().configured) {
         <div tuiNotification appearance="warning">

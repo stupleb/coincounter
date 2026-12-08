@@ -8,7 +8,7 @@ Zoneless, Angular 22's default.
 
 ## Theme
 
-Taiga's light and dark themes through `TUI_DARK_MODE`, picked in Settings. There is no token sheet yet. Taiga's font sheet is left out because it loads Manrope from Google Fonts, so text uses the system font.
+Dark only, `provideTaiga({ mode: 'dark' })`, in the console look: `web/src/theme.scss` sets Taiga's tokens and the app's own `--cc-*` colours, and `web/src/styles.scss` holds the `g-*` utilities. The fonts are bundled from `@fontsource` through `angular.json`: Space Grotesk for headings, JetBrains Mono for the chrome (tabs, captions, the logo) and the system font for text. Taiga's own font sheet stays out, since it loads Manrope from Google Fonts.
 
 ## i18n
 
@@ -24,6 +24,8 @@ REST under `/api` on the same origin, through `Api` (`web/src/app/services/api.t
 
 ## Rules
 
+- Colours are written only in `web/src/theme.scss`; everything else reads `--tui-*` and `--cc-*` tokens.
+- A page's main figure takes `g-headline`, which sets it in amber on one line.
 - Amounts render through `| amount` and are typed into `tuiInputNumber` under `AMOUNT_FORMAT`, both in the unit `Display` holds.
 - Dates show as `YYYY-MM-DD` in every language.
 - Text that reaches Taiga as a string (toasts, dialog labels) goes through `escape()`, since Taiga renders it as HTML.

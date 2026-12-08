@@ -20,7 +20,7 @@ import { Session } from './services/session'
   ],
   template: `
     <header tuiNavigationHeader>
-      <a tuiNavigationLogo routerLink="/wallets">
+      <a tuiNavigationLogo routerLink="/wallets" aria-label="CoinCounter">
         <tui-icon icon="@tui.coins" />
         <b>CoinCounter</b>
       </a>
@@ -54,6 +54,11 @@ import { Session } from './services/session'
     <main><router-outlet /></main>
   `,
   styles: `
+    [tuiNavigationLogo] {
+      color: var(--cc-amber);
+      text-decoration: none;
+    }
+
     tui-tabs {
       flex: 1;
     }

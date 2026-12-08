@@ -46,7 +46,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([expiry])),
-    provideTaiga(),
+    provideTaiga({ mode: 'dark' }),
     tuiButtonOptionsProvider({ size: 'm' }),
     tuiDateFormatProvider({ mode: 'yyyy/mm/dd', separator: '-' }),
     tuiSwitchOptionsProvider({ showIcons: false }),

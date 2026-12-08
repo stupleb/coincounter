@@ -35,7 +35,7 @@ import { WalletRow } from './row'
       <header tuiHeader>
         <hgroup tuiTitle>
           <p tuiCaption>{{ 'Total' | i18n }}</p>
-          <h1>{{ summary.total | amount }}</h1>
+          <h1 class="g-headline">{{ summary.total | amount }}</h1>
         </hgroup>
         <aside tuiAccessories>
           <button tuiButton type="button" iconStart="@tui.plus" (click)="add()">

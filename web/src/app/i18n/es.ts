@@ -83,8 +83,5 @@ export default {
   80: 'Este navegador',
   81: 'Unidad',
   82: 'Idioma',
-  83: 'Tema',
-  84: 'Claro',
-  85: 'Oscuro',
   86: 'Fuera del total',
 } satisfies Dictionary

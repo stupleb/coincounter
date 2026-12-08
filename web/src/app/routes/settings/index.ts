@@ -1,7 +1,7 @@
 import { Component, inject, resource } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import {
-  TUI_DARK_MODE,
+  TuiCell,
   TuiCheckbox,
   TuiLabel,
   TuiLoader,
@@ -23,6 +23,7 @@ import { Display } from '../../services/display'
   imports: [
     FormsModule,
     TuiCardLarge,
+    TuiCell,
     TuiCheckbox,
     TuiForm,
     TuiHeader,
@@ -38,7 +39,7 @@ import { Display } from '../../services/display'
       <h1 tuiTitle>{{ 'Settings' | i18n }}</h1>
     </header>
     <section tuiCardLarge appearance="floating" tuiForm="m">
-      <header tuiHeader>
+      <header tuiHeader="h6">
         <hgroup tuiTitle>
           <h2>{{ 'Prices' | i18n }}</h2>
           <p tuiSubtitle>
@@ -80,12 +81,12 @@ import { Display } from '../../services/display'
         <tui-loader />
       }
     </section>
-    <section tuiCardLarge appearance="floating" tuiForm="m">
-      <header tuiHeader>
+    <section tuiCardLarge appearance="floating">
+      <header tuiHeader="h6">
         <h2 tuiTitle>{{ 'This browser' | i18n }}</h2>
       </header>
-      <label tuiLabel>
-        {{ 'Unit' | i18n }}
+      <div tuiCell>
+        <span tuiTitle>{{ 'Unit' | i18n }}</span>
         <tui-segmented>
           <label>
             <input
@@ -106,9 +107,9 @@ import { Display } from '../../services/display'
             sats
           </label>
         </tui-segmented>
-      </label>
-      <label tuiLabel>
-        {{ 'Language' | i18n }}
+      </div>
+      <div tuiCell>
+        <span tuiTitle>{{ 'Language' | i18n }}</span>
         <tui-segmented>
           <label>
             <input
@@ -131,33 +132,14 @@ import { Display } from '../../services/display'
             Español
           </label>
         </tui-segmented>
-      </label>
-      <label tuiLabel>
-        {{ 'Theme' | i18n }}
-        <tui-segmented>
-          <label>
-            <input
-              type="radio"
-              name="theme"
-              [value]="false"
-              [(ngModel)]="dark"
-            />
-            {{ 'Light' | i18n }}
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="theme"
-              [value]="true"
-              [(ngModel)]="dark"
-            />
-            {{ 'Dark' | i18n }}
-          </label>
-        </tui-segmented>
-      </label>
+      </div>
     </section>
   `,
   styles: `
+    :host > header {
+      margin-block-end: 1rem;
+    }
+
     section {
       margin-block-end: 1.5rem;
     }
@@ -169,7 +151,6 @@ export default class SettingsView {
 
   protected readonly i18n = inject(I18n)
   protected readonly display = inject(Display)
-  protected readonly dark = inject(TUI_DARK_MODE)
   protected readonly currencies = CURRENCIES
   protected readonly settings = resource({ loader: () => this.api.settings() })
 

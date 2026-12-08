@@ -82,8 +82,5 @@ export const ENGLISH = {
   'This browser': 80,
   'Unit': 81,
   'Language': 82,
-  'Theme': 83,
-  'Light': 84,
-  'Dark': 85,
   'Not counted': 86,
 } as const

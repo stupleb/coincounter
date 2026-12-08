@@ -7,3 +7,10 @@ body {
 body {
   background: var(--tui-background-base);
 }
+
+// A page's main figure.
+.g-headline {
+  color: var(--cc-amber);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

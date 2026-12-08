@@ -33,7 +33,12 @@
               }
             ],
             "styles": [
+              "node_modules/@fontsource/space-grotesk/500.css",
+              "node_modules/@fontsource/space-grotesk/700.css",
+              "node_modules/@fontsource/jetbrains-mono/400.css",
+              "node_modules/@fontsource/jetbrains-mono/500.css",
               "node_modules/@taiga-ui/styles/taiga-ui-theme.less",
+              "web/src/theme.scss",
               "web/src/styles.scss"
             ]
           },

@@ -59,12 +59,12 @@ import { MOVE_DIALOG } from './move-dialog'
           <p tuiSubtitle>
             {{ types[wallet.type].label | i18n }}
             @if (wallet.excluded) {
-              <span tuiBadge appearance="neutral">
+              <span tuiBadge appearance="tag">
                 {{ 'Not counted' | i18n }}
               </span>
             }
             @if (wallet.archived) {
-              <span tuiBadge appearance="neutral">{{ 'Archived' | i18n }}</span>
+              <span tuiBadge appearance="tag">{{ 'Archived' | i18n }}</span>
             }
           </p>
         </hgroup>
@@ -89,7 +89,7 @@ import { MOVE_DIALOG } from './move-dialog'
           </button>
         </aside>
       </header>
-      <p tuiHeader="h3">{{ wallet.sats | amount }}</p>
+      <p tuiHeader="h3" class="g-headline">{{ wallet.sats | amount }}</p>
       @if (wallet.notes) {
         <p>{{ wallet.notes }}</p>
       }

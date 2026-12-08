@@ -24,6 +24,8 @@
     "@angular/forms": "^22.3.2",
     "@angular/platform-browser": "^22.3.2",
     "@angular/router": "^22.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
     "@ng-web-apis/common": "^5.5.0",
     "@ng-web-apis/platform": "^5.5.0",
     "@taiga-ui/cdk": "5.36.0",
