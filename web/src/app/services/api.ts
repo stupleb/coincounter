@@ -6,6 +6,8 @@ import type {
   Coverage,
   Currency,
   DailyPrice,
+  ElectrumCheck,
+  ElectrumSettings,
   ImportPlan,
   MoveFields,
   NewWallet,
@@ -14,6 +16,9 @@ import type {
   Summary,
   WalletFields,
   WalletPage,
+  WatchFields,
+  WatchPreview,
+  WatchScript,
 } from '../../../../shared/api'
 
 @Injectable({ providedIn: 'root' })
@@ -78,6 +83,22 @@ export class Api {
 
   history() {
     return this.call<Coverage[]>('GET', '/history')
+  }
+
+  watchWallet(id: number, fields: WatchFields) {
+    return this.call('PUT', `/wallets/${id}/watch`, fields)
+  }
+
+  sync(id: number) {
+    return this.call('POST', `/wallets/${id}/sync`)
+  }
+
+  previewWatch(key: string, script: WatchScript) {
+    return this.call<WatchPreview>('POST', '/watch/preview', { key, script })
+  }
+
+  checkElectrum(settings: Omit<ElectrumSettings, 'fingerprint'>) {
+    return this.call<ElectrumCheck>('POST', '/electrum/check', settings)
   }
 
   importCsv(csv: string, apply = false) {

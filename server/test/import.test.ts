@@ -13,6 +13,7 @@ const wallet = (name: string, type = 'hardware' as const) => ({
   archived: false,
   excluded: false,
   balance: null,
+  watch: null,
 })
 
 // Two wallets moving bitcoin between them, entries on one day in both orders, and the awkward text.
@@ -123,7 +124,9 @@ test('a hand-made sheet needs only date, wallet and amount', () => {
 
   assert.deepEqual(counts(store), ['Phone 1 1000000', 'Savings 2 75000000'])
   assert.equal(store.ledger()[1]?.wallet.type, 'other')
-  assert.equal(store.ledger()[1]?.entries[0]?.note, 'First; then more')
+  const [first] = store.ledger()[1]?.entries ?? []
+
+  assert.equal(first?.kind === 'balance' && first.note, 'First; then more')
 })
 
 test('a lone move_out row is a whole move, to a wallet it adds', () => {
@@ -244,4 +247,37 @@ test('the template in the app imports cleanly', () => {
 
   assert.deepEqual(plan.issues, [])
   assert.ok(plan.balances && plan.moves)
+})
+
+test('rows of a watch-only wallet: tx rows are skipped, others refused', () => {
+  const store = new Store(open(':memory:'))
+
+  store.addWallet({
+    ...wallet('Vault'),
+    watch: {
+      key: 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs',
+      script: 'wpkh',
+      gap: 20,
+    },
+  })
+
+  assert.deepEqual(
+    store.importRows(
+      readCsv(
+        'date,wallet,entry,amount,txid\n' +
+          '2025-01-01,Vault,tx,1,' +
+          'ab'.repeat(32) +
+          '\n' +
+          '2025-01-02,Vault,balance,2,\n',
+      ),
+      false,
+    ).issues,
+    [
+      {
+        line: 3,
+        error: '{wallet} is watch-only, so its history comes from the chain.',
+        params: { wallet: 'Vault' },
+      },
+    ],
+  )
 })

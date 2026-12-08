@@ -1,4 +1,5 @@
 import { server } from './app.ts'
+import { Watcher } from './chain.ts'
 import { openData } from './db.ts'
 import { PriceHistory } from './history.ts'
 import { PriceFeed } from './prices.ts'
@@ -13,9 +14,11 @@ const browser =
 const db = openData()
 const feed = new PriceFeed(db)
 const history = new PriceHistory(db)
+const watcher = new Watcher(db, () => void history.record())
 
 feed.start()
 history.start()
-server(db, feed, history, browser).listen(port, host, () =>
+watcher.start()
+server(db, feed, history, watcher, browser).listen(port, host, () =>
   console.log(`CoinCounter listening on http://${host}:${port}`),
 )

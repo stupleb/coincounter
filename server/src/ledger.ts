@@ -1,4 +1,4 @@
-import type { Entry } from '../../shared/api.ts'
+import type { Entry, TxEntry } from '../../shared/api.ts'
 import { after } from '../../shared/days.ts'
 
 export interface BalanceRow {
@@ -115,4 +115,58 @@ export function daily(timelines: readonly (readonly Entry[])[], today: string) {
   }
 
   return { from, sats }
+}
+
+export interface ChainRow {
+  readonly wallet_id: number
+  readonly txid: string
+  readonly height: number
+  readonly day: string | null
+  readonly change: number
+  readonly fee: number
+}
+
+// A watch-only wallet's confirmed transactions, oldest first; one that another watched wallet is the other side of names it.
+export function chain(
+  wallet: number,
+  rows: readonly ChainRow[],
+  names: ReadonlyMap<number, string>,
+): TxEntry[] {
+  const sides = Map.groupBy(rows, row => row.txid)
+  let balance = 0
+
+  return rows
+    .filter(
+      (row): row is ChainRow & { day: string } =>
+        row.wallet_id === wallet && row.day !== null,
+    )
+    .sort(
+      (a, b) =>
+        a.day.localeCompare(b.day) ||
+        a.height - b.height ||
+        a.txid.localeCompare(b.txid),
+    )
+    .map(row => {
+      const other = sides
+        .get(row.txid)
+        ?.find(
+          side =>
+            side.wallet_id !== wallet &&
+            Math.sign(side.change) === -Math.sign(row.change),
+        )
+
+      balance += row.change
+
+      return {
+        kind: 'tx',
+        txid: row.txid,
+        day: row.day,
+        change: row.change,
+        after: balance,
+        fee: row.fee,
+        other: other
+          ? { id: other.wallet_id, name: names.get(other.wallet_id) ?? '' }
+          : null,
+      }
+    })
 }

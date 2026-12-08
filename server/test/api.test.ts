@@ -6,6 +6,7 @@ import type { Summary } from '../../shared/api.ts'
 import { server } from '../src/app.ts'
 import { hashPassword, setPassword } from '../src/auth.ts'
 import { open } from '../src/db.ts'
+import { Watcher } from '../src/chain.ts'
 import { PriceHistory } from '../src/history.ts'
 import { PriceFeed } from '../src/prices.ts'
 
@@ -14,6 +15,7 @@ const http = server(
   db,
   new PriceFeed(db, []),
   new PriceHistory(db, [], async () => new Map()),
+  new Watcher(db),
   null,
 ).listen(0, '127.0.0.1')
 
@@ -165,10 +167,10 @@ test('exporting every wallet as CSV', async () => {
   assert.ok(
     lines
       .slice(1, -1)
-      .every(line => /,\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(line)),
+      .every(line => /,\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z,$/.test(line)),
   )
   assert.deepEqual(
-    lines.map(line => line.replace(/,[^,]*$/, '')),
+    lines.map(line => line.replace(/,[^,]*,[^,]*$/, '')),
     [
       'date,wallet,wallet_type,entry,amount,fee,fee_from_amount,change,balance,other_wallet,note,wallet_archived,wallet_excluded,wallet_notes',
       `2026-01-01,"'=Danger, ""quoted""",hardware,balance,0.00000001,,,0.00000001,0.00000001,,'-note,false,false,`,

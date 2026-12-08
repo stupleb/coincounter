@@ -18,11 +18,15 @@ export const CURRENCIES = [
   'JPY',
 ] as const
 
+export const WATCH_SCRIPTS = ['wpkh', 'tr', 'sh-wpkh', 'pkh'] as const
+export const GAP_LIMIT = 20
+
 export const MAX_SATS = 2_100_000_000_000_000
 export const NAME_LENGTH = 100
 export const NOTE_LENGTH = 2000
 
 export type WalletType = (typeof WALLET_TYPES)[number]
+export type WatchScript = (typeof WATCH_SCRIPTS)[number]
 export type Currency = (typeof CURRENCIES)[number]
 
 export interface Session {
@@ -42,6 +46,31 @@ export interface Wallet extends WalletFields {
   readonly id: number
   readonly sats: number
   readonly updated: string | null
+  readonly watch: WatchInfo | null
+}
+
+export interface WatchFields {
+  // Empty when changing only the gap limit of a wallet already watched.
+  readonly key: string
+  readonly script: WatchScript
+  readonly gap: number
+}
+
+export interface WatchInfo {
+  readonly script: WatchScript
+  readonly gap: number
+  readonly first: string
+  readonly syncedAt: string | null
+  readonly error: ErrorResponse | null
+  // The unconfirmed change, in sats.
+  readonly pending: number
+}
+
+export interface WatchPreview {
+  readonly script: WatchScript
+  // Whether the key leaves the address type to be chosen.
+  readonly asked: boolean
+  readonly first: string
 }
 
 export interface BalanceFields {
@@ -52,6 +81,7 @@ export interface BalanceFields {
 
 export interface NewWallet extends WalletFields {
   readonly balance: BalanceFields | null
+  readonly watch: WatchFields | null
 }
 
 export interface MoveFields {
@@ -82,7 +112,16 @@ export interface MoveEntry extends MoveFields, Change {
   readonly other: { readonly id: number; readonly name: string }
 }
 
-export type Entry = BalanceEntry | MoveEntry
+export interface TxEntry extends Change {
+  readonly kind: 'tx'
+  readonly txid: string
+  readonly day: string
+  readonly fee: number
+  // Another watched wallet on the other side of the transaction.
+  readonly other: { readonly id: number; readonly name: string } | null
+}
+
+export type Entry = BalanceEntry | MoveEntry | TxEntry
 
 export interface Price {
   readonly currency: Currency
@@ -133,9 +172,25 @@ export interface WalletPage {
   readonly series: Series
 }
 
+export interface ElectrumSettings {
+  // host:port, or empty for none.
+  readonly address: string
+  readonly tls: boolean
+  // The SHA-256 fingerprint of the certificate to trust.
+  readonly fingerprint: string
+}
+
 export interface Settings {
   readonly fiat: boolean
   readonly currencies: readonly Currency[]
+  readonly electrum: ElectrumSettings
+}
+
+export interface ElectrumCheck {
+  readonly software: string
+  readonly height: number
+  readonly fingerprint: string
+  readonly mainnet: boolean
 }
 
 // The message is an i18n key of the web app; params fill its {placeholders}.

@@ -233,7 +233,9 @@ export function readCsv(text: string): Rows {
 
     const entry = value('entry').toLowerCase()
 
-    if (!entry && !value('date') && !value('amount')) continue
+    if (entry === 'tx' || (!entry && !value('date') && !value('amount'))) {
+      continue
+    }
 
     if (!['', 'balance', 'move_out', 'move_in'].includes(entry)) {
       report(line, 'The entry must be balance, move_out or move_in.')

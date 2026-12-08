@@ -5,10 +5,15 @@ import {
   NAME_LENGTH,
   NOTE_LENGTH,
   WALLET_TYPES,
+  WATCH_SCRIPTS,
   type BalanceFields,
+  type ElectrumCheck,
+  type ElectrumSettings,
   type MoveFields,
   type Session,
   type WalletFields,
+  type WatchFields,
+  type WatchPreview,
 } from '../../shared/api.ts'
 import {
   checkPassword,
@@ -20,6 +25,7 @@ import {
   signedIn,
   startSession,
 } from './auth.ts'
+import type { Watcher } from './chain.ts'
 import { ledgerCsv } from './csv.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
@@ -27,6 +33,8 @@ import { readCsv } from './import.ts'
 import type { PriceFeed } from './prices.ts'
 import { fail } from './problem.ts'
 import { feeFits, isDay } from './rules.ts'
+import { Electrum, serverAt } from './electrum.ts'
+import { output, readWatch } from './watch.ts'
 import { Store } from './store.ts'
 
 type Body = Readonly<Record<string, unknown>>
@@ -90,12 +98,37 @@ const move = (body: Body): MoveFields => {
     : invalid()
 }
 
+const watching = (body: Body): WatchFields => ({
+  key: text(body['key'], 2000),
+  script: WATCH_SCRIPTS.find(script => script === body['script']) ?? invalid(),
+  gap: whole(body['gap'], 1, 1000),
+})
+
+const electrum = (body: Body): ElectrumSettings => {
+  const settings = {
+    address: text(body['address'], 300),
+    tls: flag(body['tls']),
+    fingerprint: text(body['fingerprint'] ?? '', 200),
+  }
+
+  if (settings.address && !serverAt(settings)) {
+    fail(400, 'Enter the server as host:port, such as fulcrum.local:50002.')
+  }
+
+  return settings
+}
+
 const id = (request: Request) =>
   whole(Number(request.params['id']), 1, Number.MAX_SAFE_INTEGER)
 
 const body = (request: Request) => record(request.body ?? {})
 
-export function api(db: Db, feed: PriceFeed, history: PriceHistory) {
+export function api(
+  db: Db,
+  feed: PriceFeed,
+  history: PriceHistory,
+  watcher: Watcher,
+) {
   const store = new Store(db)
   const router = express.Router()
   let failures: number[] = []
@@ -163,13 +196,65 @@ export function api(db: Db, feed: PriceFeed, history: PriceHistory) {
   router.post('/wallets', (request, response) => {
     const fields = body(request)
     const opening = fields['balance'] ?? null
-
-    response.status(201).json({
-      id: store.addWallet({
-        ...wallet(fields),
-        balance: opening === null ? null : balance(record(opening)),
-      }),
+    const watch = fields['watch'] ? watching(record(fields['watch'])) : null
+    const id = store.addWallet({
+      ...wallet(fields),
+      balance: opening === null ? null : balance(record(opening)),
+      watch,
     })
+
+    if (watch) void watcher.sync(id)
+
+    response.status(201).json({ id })
+  })
+
+  router.put('/wallets/:id/watch', (request, response) => {
+    const wallet = id(request)
+
+    store.watchWallet(wallet, watching(body(request)))
+    void watcher.sync(wallet)
+    response.status(204).end()
+  })
+
+  router.post('/wallets/:id/sync', async (request, response) => {
+    await watcher.sync(id(request))
+    response.status(204).end()
+  })
+
+  router.post('/watch/preview', (request, response) => {
+    const fields = body(request)
+    const watch = readWatch(
+      text(fields['key'], 2000),
+      WATCH_SCRIPTS.find(script => script === fields['script']) ?? invalid(),
+    )
+
+    response.json({
+      script: watch.script,
+      asked: watch.asked,
+      first: output(watch, 0, 0).address,
+    } satisfies WatchPreview)
+  })
+
+  router.post('/electrum/check', async (request, response) => {
+    const client = await Electrum.open(
+      serverAt(electrum({ ...body(request), fingerprint: '' })) ?? invalid(),
+    )
+
+    try {
+      const [{ height }, mainnet] = await Promise.all([
+        client.request<{ height: number }>('blockchain.headers.subscribe'),
+        client.mainnet(),
+      ])
+
+      response.json({
+        software: client.software,
+        height,
+        fingerprint: client.fingerprint,
+        mainnet,
+      } satisfies ElectrumCheck)
+    } finally {
+      client.close()
+    }
   })
 
   router.get('/wallets/:id', (request, response) => {
@@ -262,8 +347,10 @@ export function api(db: Db, feed: PriceFeed, history: PriceHistory) {
     store.saveSettings({
       fiat: flag(fields['fiat']),
       currencies: CURRENCIES.filter(code => codes.includes(code)),
+      electrum: electrum(record(fields['electrum'])),
     })
     void feed.refresh()
+    void watcher.sync()
     response.status(204).end()
   })
 

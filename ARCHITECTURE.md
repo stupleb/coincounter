@@ -11,17 +11,18 @@
 
 One SQLite file, `coincounter.db` in `DATA_DIR`. `server/migrations/NNN-name.sql` run in order at startup, and `PRAGMA user_version` records the last one applied.
 
-| Table          | Holds                                                         |
-| -------------- | ------------------------------------------------------------- |
-| `wallets`      | name, type, notes, and the `archived` and `excluded` switches |
-| `balances`     | what a wallet held from a given day on                        |
-| `moves`        | transfers between two wallets, with their fee                 |
-| `currencies`   | the fiat currencies on offer and which are tracked            |
-| `prices`       | the latest price of a bitcoin in each currency                |
-| `daily_prices` | each currency's closing price for each UTC day, kept for good |
-| `settings`     | one row: whether fiat value is shown                          |
-| `password`     | one row: the sign-in password's scrypt hash                   |
-| `sessions`     | signed-in browsers, by the SHA-256 of their token             |
+| Table          | Holds                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `wallets`      | name, type, notes, the `archived` and `excluded` switches, and a watch-only wallet's descriptor, gap limit and sync state |
+| `balances`     | what a wallet held from a given day on                                                                                    |
+| `moves`        | transfers between two wallets, with their fee                                                                             |
+| `currencies`   | the fiat currencies on offer and which are tracked                                                                        |
+| `prices`       | the latest price of a bitcoin in each currency                                                                            |
+| `daily_prices` | each currency's closing price for each UTC day, kept for good                                                             |
+| `settings`     | one row: whether fiat value is shown, and the Electrum server with its pinned certificate                                 |
+| `chain_txs`    | what each transaction did to a watch-only wallet, with its fee                                                            |
+| `password`     | one row: the sign-in password's scrypt hash                                                                               |
+| `sessions`     | signed-in browsers, by the SHA-256 of their token                                                                         |
 
 Amounts are whole sats in the database, the API and the ledger. The browser converts to BTC for display and input.
 
@@ -53,6 +54,16 @@ Archived wallets still count in the total; excluded ones never do.
 | AUD           | Kraken (last 720 days), BTC Markets               |
 | CAD, CHF      | Kraken (last 720 days); derived before then       |
 
+## Watch-only wallets
+
+A wallet can be watched from a public key instead of kept by hand. `server/src/watch.ts` reads an xpub, ypub or zpub (or the tpub, upub and vpub of test networks) or a single-key descriptor (`pkh`, `sh(wpkh)`, `wpkh`, `tr`), refuses private keys, and stores a descriptor over both chains, `/<0;1>/*`. A bare xpub or tpub leaves the address type to the user.
+
+`Watcher` (`server/src/chain.ts`) syncs every watch-only wallet with the user's own Electrum server: at startup, on each new block (it checks the tip every minute), every ten minutes, after a wallet is added or changed, and on Sync now. For each chain it asks for the history of each address until the gap limit of addresses in a row are unused, fetches each new transaction and the outputs it spends, and stores the change to the wallet and, when every input was the wallet's, the fee. A confirmed transaction takes its block's UTC day; an unconfirmed one counts as pending, outside the ledger. A sync replaces a wallet's rows, so a reorganised block corrects itself. A key for one network on a server of another is refused.
+
+`server/src/electrum.ts` speaks the Electrum protocol, JSON-RPC a line at a time, over TCP or TLS. TLS certificates are trusted on first use: Check and save in Settings pins the certificate's SHA-256 fingerprint, and a later mismatch stops syncing until the user checks again.
+
+A watch-only wallet's ledger is its confirmed transactions, so it takes no balances or moves, and an import refuses rows for it; the export writes its transactions as `tx` rows with their txid, which an import skips. A transaction that one watched wallet sends and another receives names the other wallet on both sides.
+
 ## Sign-in
 
 One password, set with `npm run password`, which also ends every session. Signing in sets the `coincounter_session` cookie (HttpOnly, Secure, SameSite=Strict, 30 days) holding a random token. Five wrong passwords in 15 minutes lock sign-in, and the server refuses any write whose `Origin` names another host.
@@ -64,6 +75,8 @@ JSON under `/api`. Every error is `{ error, params? }`, where `error` is an Engl
 `GET /api/export.csv` downloads every wallet's history as RFC 4180 CSV: one row per entry, oldest first within each wallet, with a move on both of its wallets' rows. Amounts are BTC with 8 decimals, text that a spreadsheet would read as a formula starts with an apostrophe, and the last column, `added`, is when the entry was added.
 
 `POST /api/import` reads that format (`text/csv`, up to 5 MB) and returns what it would add, or each problem with its line; `?apply` writes it. Only `date`, `wallet` and `amount` are required, in any column order; the file may be separated by commas or semicolons, and amounts may use a decimal comma. An import only adds: wallets match by name, ignoring case, and a new name becomes a wallet; the two rows of an exported move become one move; and entries already in CoinCounter are skipped, so the same file twice adds nothing. Each entry keeps its `added` time, which keeps same-day entries in order. A file with any problem, or one that would take a wallet below zero, writes nothing. The rules both this and the JSON endpoints apply live in `server/src/rules.ts`.
+
+`POST /api/watch/preview` reads a key and returns its first receive address. `PUT /api/wallets/:id/watch` starts watching a wallet kept by hand, refused if it has moves and replacing its balances, or changes a watched one's key or gap limit; `POST /api/wallets/:id/sync` syncs it now. `POST /api/electrum/check` connects to a server and returns its software, height, network and certificate fingerprint.
 
 `GET /api/history` gives each currency's kept range: its first and last day, how many days, and how many of them were derived. `GET /api/history/<currency>` gives that currency's kept days, newest first, each with its price and the exchanges it came from. Settings links to the page that shows them.
 

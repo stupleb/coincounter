@@ -18,6 +18,9 @@ import { TYPES } from '../../utils/wallet-types'
       <span tuiSubtitle>
         <span>
           {{ types[wallet().type].label | i18n }}
+          @if (wallet().watch) {
+            · {{ 'watch-only' | i18n }}
+          }
           @if (wallet().updated; as day) {
             ·
             <time [attr.datetime]="day">

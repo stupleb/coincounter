@@ -216,7 +216,7 @@ export class PriceHistory {
     const last = toDay(now - HOUR - DAY)
     const earliest = this.db
       .prepare(
-        'SELECT min(day) FROM (SELECT day FROM balances UNION ALL SELECT day FROM moves)',
+        'SELECT min(day) FROM (SELECT day FROM balances UNION ALL SELECT day FROM moves UNION ALL SELECT day FROM chain_txs)',
       )
       .pluck()
       .get() as string | null

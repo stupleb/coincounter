@@ -29,4 +29,5 @@ REST under `/api` on the same origin, through `Api` (`web/src/app/services/api.t
 - Amounts render through `| amount` and are typed into `tuiInputNumber` under `AMOUNT_FORMAT`, both in the unit `Display` holds.
 - Dates show as `YYYY-MM-DD` in every language.
 - A template tests a resource's `error()` or `hasValue()` before reading its `value()`, which throws once the request has failed.
+- An i18n key used in a template has no apostrophe: Angular parses `'…'s…'` in an interpolation to nothing, and ngc reports no error.
 - Text that reaches Taiga as a string (toasts, dialog labels) goes through `escape()`, since Taiga renders it as HTML.

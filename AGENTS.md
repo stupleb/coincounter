@@ -10,7 +10,8 @@
 - **History is computed, never stored.** A `balances` row is absolute and a `moves` row is a change; `server/src/ledger.ts` turns them into balances. Don't add a stored running total.
 - **Every write to balances or moves goes through `Store.change()`**, which rolls back any write that takes a wallet below zero.
 - **A schema change is a new numbered file in `server/migrations/`.** Never edit one that has been applied.
-- **The price feed and the price history are the server's only outside connections, and they make none while fiat is off.** Anything else that would reach the internet needs the same switch.
+- **The price feed, the price history and the Electrum client are the server's only outside connections.** The first two make none while fiat is off, and the Electrum client none until the user's own server is set and a watch-only wallet exists. Anything else that would reach out needs a switch like these.
+- **Watch-only wallets read only the user's own Electrum server.** An xpub reveals every address of a wallet, so never send one, or the addresses it derives, to a public server or explorer.
 - **`daily_prices` is CoinCounter's own record and is never rewritten.** Rows go in with `INSERT OR IGNORE`; no code updates or deletes them, since a lost day may no longer be available anywhere.
 - **Server error messages are i18n keys.** `fail()` accepts only keys of `web/src/app/i18n/en.ts`, so a new message goes there and into `es.ts`.
 - **The server runs as TypeScript under Node's type stripping**, with no build step: erasable syntax only, `.ts` extensions on relative imports, and `import type` for types.

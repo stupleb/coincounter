@@ -6,6 +6,7 @@ import express, {
 import { resolve } from 'node:path'
 import type { ErrorResponse } from '../../shared/api.ts'
 import { api } from './api.ts'
+import type { Watcher } from './chain.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
 import type { PriceFeed } from './prices.ts'
@@ -29,6 +30,7 @@ export function server(
   db: Db,
   feed: PriceFeed,
   history: PriceHistory,
+  watcher: Watcher,
   browser: string | null,
 ) {
   const app = express()
@@ -64,7 +66,7 @@ export function server(
       response.set('cache-control', 'no-store')
       next()
     },
-    api(db, feed, history),
+    api(db, feed, history, watcher),
   )
 
   if (browser) {

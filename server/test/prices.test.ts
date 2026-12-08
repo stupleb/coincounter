@@ -63,7 +63,11 @@ test('with fiat off, nothing is asked and no price is shown', async () => {
   ])
 
   await feed.refresh()
-  store.saveSettings({ fiat: true, currencies: ['EUR'] })
+  store.saveSettings({
+    fiat: true,
+    currencies: ['EUR'],
+    electrum: { address: '', tls: true, fingerprint: '' },
+  })
   await feed.refresh()
 
   assert.deepEqual(
@@ -71,7 +75,11 @@ test('with fiat off, nothing is asked and no price is shown', async () => {
     ['EUR'],
   )
 
-  store.saveSettings({ fiat: false, currencies: ['EUR'] })
+  store.saveSettings({
+    fiat: false,
+    currencies: ['EUR'],
+    electrum: { address: '', tls: true, fingerprint: '' },
+  })
   await feed.refresh()
 
   assert.deepEqual(asked, ['A:USD', 'A:EUR'])

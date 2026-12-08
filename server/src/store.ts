@@ -1,26 +1,38 @@
-import type {
-  BalanceFields,
-  Coverage,
-  Currency,
-  DailyPrice,
-  Entry,
-  ImportIssue,
-  ImportPlan,
-  MoveFields,
-  NewWallet,
-  Price,
-  Series,
-  Settings,
-  Summary,
-  WalletFields,
-  WalletPage,
-  WalletType,
+import {
+  GAP_LIMIT,
+  type BalanceFields,
+  type Coverage,
+  type Currency,
+  type DailyPrice,
+  type Entry,
+  type ImportIssue,
+  type ImportPlan,
+  type MoveFields,
+  type NewWallet,
+  type Price,
+  type Series,
+  type Settings,
+  type Summary,
+  type WalletFields,
+  type WalletPage,
+  type WalletType,
+  type ErrorResponse,
+  type WatchFields,
+  type WatchInfo,
 } from '../../shared/api.ts'
 import { after, toDay } from '../../shared/days.ts'
 import type { Db } from './db.ts'
 import type { Item, MoveItem, Rows } from './import.ts'
-import { daily, timeline, type BalanceRow, type MoveRow } from './ledger.ts'
+import {
+  chain,
+  daily,
+  timeline,
+  type BalanceRow,
+  type ChainRow,
+  type MoveRow,
+} from './ledger.ts'
 import { fail, type Message } from './problem.ts'
+import { output, readWatch } from './watch.ts'
 
 interface WalletRow {
   readonly id: number
@@ -29,6 +41,31 @@ interface WalletRow {
   readonly notes: string
   readonly archived: number
   readonly excluded: number
+  readonly watch: string | null
+  readonly gap: number
+  readonly synced_at: string | null
+  readonly sync_error: string | null
+}
+
+const watchInfo = (
+  row: WalletRow,
+  descriptor: string,
+  txs: readonly ChainRow[],
+): WatchInfo => {
+  const watch = readWatch(descriptor, 'wpkh')
+
+  return {
+    script: watch.script,
+    gap: row.gap,
+    first: output(watch, 0, 0).address,
+    syncedAt: row.synced_at,
+    error: row.sync_error
+      ? (JSON.parse(row.sync_error) as ErrorResponse)
+      : null,
+    pending: txs
+      .filter(tx => tx.wallet_id === row.id && tx.day === null)
+      .reduce((total, tx) => total + tx.change, 0),
+  }
 }
 
 interface PriceRow {
@@ -162,19 +199,67 @@ export class Store {
   }
 
   addWallet(wallet: NewWallet): number {
+    const watch = wallet.watch
+      ? readWatch(wallet.watch.key, wallet.watch.script).descriptor
+      : null
+
     return this.db.transaction(() => {
       const id = Number(
         this.db
           .prepare(
-            `INSERT INTO wallets (name, type, notes, archived, excluded)
-             VALUES (@name, @type, @notes, @archived, @excluded)`,
+            `INSERT INTO wallets (name, type, notes, archived, excluded, watch, gap)
+             VALUES (@name, @type, @notes, @archived, @excluded, @watch, @gap)`,
           )
-          .run(walletParams(wallet)).lastInsertRowid,
+          .run({
+            ...walletParams(wallet),
+            watch,
+            gap: wallet.watch?.gap ?? GAP_LIMIT,
+          }).lastInsertRowid,
       )
 
-      if (wallet.balance) this.insertBalance(id, wallet.balance)
+      if (wallet.balance && !watch) this.insertBalance(id, wallet.balance)
 
       return id
+    })()
+  }
+
+  // Starts watching a wallet kept by hand, or changes what a watched one watches.
+  watchWallet(id: number, fields: WatchFields) {
+    const name = this.name(id)
+    const current = this.db
+      .prepare('SELECT watch FROM wallets WHERE id = ?')
+      .pluck()
+      .get(id) as string | null
+    const descriptor = fields.key
+      ? readWatch(fields.key, fields.script).descriptor
+      : (current ?? fail(400, 'Check the form and try again.'))
+    const moves = this.db
+      .prepare(
+        'SELECT count(*) FROM moves WHERE @id IN (from_wallet_id, to_wallet_id)',
+      )
+      .pluck()
+      .get({ id })
+
+    if (moves) {
+      fail(
+        409,
+        '{wallet} has moves. Delete them first, or add a new watch-only wallet.',
+        { wallet: name },
+      )
+    }
+
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM balances WHERE wallet_id = ?').run(id)
+
+      if (descriptor !== current) {
+        this.db.prepare('DELETE FROM chain_txs WHERE wallet_id = ?').run(id)
+      }
+
+      this.db
+        .prepare(
+          'UPDATE wallets SET watch = ?, gap = ?, synced_at = NULL, sync_error = NULL WHERE id = ?',
+        )
+        .run(descriptor, fields.gap, id)
     })()
   }
 
@@ -212,6 +297,7 @@ export class Store {
 
   addBalance(wallet: number, balance: BalanceFields) {
     this.name(wallet)
+    this.byHand([wallet])
     this.change([wallet], () => this.insertBalance(wallet, balance))
   }
 
@@ -234,6 +320,7 @@ export class Store {
   addMove(move: MoveFields) {
     this.name(move.from)
     this.name(move.to)
+    this.byHand([move.from, move.to])
     this.change([move.from, move.to], () =>
       this.db
         .prepare(
@@ -249,6 +336,7 @@ export class Store {
 
     this.name(move.from)
     this.name(move.to)
+    this.byHand([move.from, move.to])
     this.change(
       [old.from_wallet_id, old.to_wallet_id, move.from, move.to],
       () =>
@@ -272,8 +360,24 @@ export class Store {
   }
 
   settings(): Settings {
+    const row = this.db
+      .prepare(
+        'SELECT fiat, electrum, electrum_tls, electrum_fingerprint FROM settings',
+      )
+      .get() as {
+      fiat: number
+      electrum: string
+      electrum_tls: number
+      electrum_fingerprint: string
+    }
+
     return {
-      fiat: !!this.db.prepare('SELECT fiat FROM settings').pluck().get(),
+      fiat: !!row.fiat,
+      electrum: {
+        address: row.electrum,
+        tls: !!row.electrum_tls,
+        fingerprint: row.electrum_fingerprint,
+      },
       currencies: this.db
         .prepare(
           'SELECT code FROM currencies WHERE tracked = 1 ORDER BY position',
@@ -285,7 +389,16 @@ export class Store {
 
   saveSettings(settings: Settings) {
     this.db.transaction(() => {
-      this.db.prepare('UPDATE settings SET fiat = ?').run(Number(settings.fiat))
+      this.db
+        .prepare(
+          'UPDATE settings SET fiat = ?, electrum = ?, electrum_tls = ?, electrum_fingerprint = ?',
+        )
+        .run(
+          Number(settings.fiat),
+          settings.electrum.address,
+          Number(settings.electrum.tls),
+          settings.electrum.fingerprint,
+        )
       this.db
         .prepare(
           'UPDATE currencies SET tracked = code IN (SELECT value FROM json_each(?))',
@@ -314,7 +427,7 @@ export class Store {
   ledger() {
     const wallets = this.db
       .prepare(
-        `SELECT id, name, type, notes, archived, excluded
+        `SELECT id, name, type, notes, archived, excluded, watch, gap, synced_at, sync_error
          FROM wallets ORDER BY name COLLATE NOCASE, id`,
       )
       .all() as WalletRow[]
@@ -324,10 +437,13 @@ export class Store {
     const moves = this.db
       .prepare('SELECT * FROM moves ORDER BY day, created_at, id')
       .all() as MoveRow[]
+    const txs = this.db.prepare('SELECT * FROM chain_txs').all() as ChainRow[]
     const names = new Map(wallets.map(({ id, name }) => [id, name]))
 
     return wallets.map(row => {
-      const entries = timeline(row.id, balances, moves, names)
+      const entries = row.watch
+        ? chain(row.id, txs, names)
+        : timeline(row.id, balances, moves, names)
 
       return {
         wallet: {
@@ -339,6 +455,7 @@ export class Store {
           excluded: !!row.excluded,
           sats: entries.at(-1)?.after ?? 0,
           updated: entries.at(-1)?.day ?? null,
+          watch: row.watch ? watchInfo(row, row.watch, txs) : null,
         },
         entries,
       }
@@ -402,10 +519,14 @@ export class Store {
     const ids = new Map<string, number[]>()
     const created: string[] = []
 
-    for (const { id, name } of this.db
-      .prepare('SELECT id, name FROM wallets')
-      .all() as { id: number; name: string }[]) {
+    const watched = new Set<number>()
+
+    for (const { id, name, watch } of this.db
+      .prepare('SELECT id, name, watch FROM wallets')
+      .all() as { id: number; name: string; watch: string | null }[]) {
       ids.set(name.toLowerCase(), [...(ids.get(name.toLowerCase()) ?? []), id])
+
+      if (watch) watched.add(id)
     }
 
     const existing = new Map<string, number>()
@@ -450,17 +571,27 @@ export class Store {
     const id = (key: string, line: number) => {
       const [only = null, ...more] = ids.get(key) ?? []
 
+      const name = { wallet: wallets.get(key)?.name ?? key }
+
       if (more.length) {
         issues.push(
           issue(
             'Two wallets are called {wallet}. Rename one first.',
-            { wallet: wallets.get(key)?.name ?? key },
+            name,
+            line,
+          ),
+        )
+      } else if (only !== null && watched.has(only)) {
+        issues.push(
+          issue(
+            '{wallet} is watch-only, so its history comes from the chain.',
+            name,
             line,
           ),
         )
       }
 
-      return more.length ? null : only
+      return more.length || (only !== null && watched.has(only)) ? null : only
     }
     const halves = items.filter(
       (item): item is MoveItem => item.kind === 'move',
@@ -560,6 +691,25 @@ export class Store {
     }
 
     return { wallets: created, balances, moves, skipped, issues }
+  }
+
+  private byHand(wallets: readonly number[]) {
+    const watched = this.db
+      .prepare(
+        'SELECT name FROM wallets WHERE watch IS NOT NULL AND id IN (SELECT value FROM json_each(?))',
+      )
+      .pluck()
+      .get(JSON.stringify(wallets)) as string | undefined
+
+    if (watched) {
+      fail(
+        400,
+        '{wallet} is watch-only, so its history comes from the chain.',
+        {
+          wallet: watched,
+        },
+      )
+    }
   }
 
   private insertBalance(wallet: number, balance: BalanceFields) {

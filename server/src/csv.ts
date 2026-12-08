@@ -16,6 +16,7 @@ const HEADER = [
   'wallet_excluded',
   'wallet_notes',
   'added',
+  'txid',
 ]
 
 const btc = (sats: number) => {
@@ -33,25 +34,35 @@ const field = (value: string) =>
   /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
 
 const columns = (wallet: Wallet, entry: Entry) =>
-  entry.kind === 'balance'
+  entry.kind === 'tx'
     ? [
-        'balance',
-        btc(entry.sats),
-        '',
+        'tx',
+        btc(Math.abs(entry.change)),
+        entry.fee ? btc(entry.fee) : '',
         '',
         btc(entry.change),
         btc(entry.after),
-        '',
+        text(entry.other?.name ?? ''),
       ]
-    : [
-        entry.from === wallet.id ? 'move_out' : 'move_in',
-        btc(entry.sats),
-        btc(entry.fee),
-        String(entry.feeFromAmount),
-        btc(entry.change),
-        btc(entry.after),
-        text(entry.other.name),
-      ]
+    : entry.kind === 'balance'
+      ? [
+          'balance',
+          btc(entry.sats),
+          '',
+          '',
+          btc(entry.change),
+          btc(entry.after),
+          '',
+        ]
+      : [
+          entry.from === wallet.id ? 'move_out' : 'move_in',
+          btc(entry.sats),
+          btc(entry.fee),
+          String(entry.feeFromAmount),
+          btc(entry.change),
+          btc(entry.after),
+          text(entry.other.name),
+        ]
 
 // One row per entry of every wallet, oldest first; a wallet with no entries gets an empty row.
 export function ledgerCsv(
@@ -70,9 +81,10 @@ export function ledgerCsv(
           text(wallet.name),
           wallet.type,
           ...columns(wallet, entry),
-          text(entry.note),
+          entry.kind === 'tx' ? '' : text(entry.note),
           ...flags,
-          entry.added,
+          entry.kind === 'tx' ? '' : entry.added,
+          entry.kind === 'tx' ? entry.txid : '',
         ])
       : [
           [
@@ -88,6 +100,7 @@ export function ledgerCsv(
             '',
             '',
             ...flags,
+            '',
             '',
           ],
         ]

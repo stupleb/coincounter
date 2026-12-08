@@ -1,4 +1,10 @@
-import { Component, inject, resource } from '@angular/core'
+import {
+  Component,
+  inject,
+  linkedSignal,
+  resource,
+  signal,
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import {
@@ -6,16 +12,19 @@ import {
   TuiCell,
   TuiCheckbox,
   TuiDialogService,
+  TuiInput,
   TuiLabel,
   TuiLoader,
+  TuiNotification,
   TuiNotificationService,
   TuiTitle,
 } from '@taiga-ui/core'
-import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit'
+import { TuiButtonLoading, TuiSegmented, TuiSwitch } from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
 import {
   CURRENCIES,
   type Currency,
+  type ElectrumCheck,
   type Settings,
 } from '../../../../../shared/api'
 import { I18n, i18nPipe } from '../../i18n/i18n'
@@ -30,13 +39,16 @@ import { IMPORT_DIALOG } from './import-dialog'
     FormsModule,
     RouterLink,
     TuiButton,
+    TuiButtonLoading,
     TuiCardLarge,
     TuiCell,
     TuiCheckbox,
     TuiForm,
     TuiHeader,
+    TuiInput,
     TuiLabel,
     TuiLoader,
+    TuiNotification,
     TuiSegmented,
     TuiSwitch,
     TuiTitle,
@@ -64,9 +76,7 @@ import { IMPORT_DIALOG } from './import-dialog'
             type="checkbox"
             tuiSwitch
             [ngModel]="settings.fiat"
-            (ngModelChange)="
-              save({ fiat: $event, currencies: settings.currencies })
-            "
+            (ngModelChange)="save({ ...settings, fiat: $event })"
           />
           {{ 'Show the value in fiat currencies' | i18n }}
         </label>
@@ -98,6 +108,77 @@ import { IMPORT_DIALOG } from './import-dialog'
           {{ 'Price history' | i18n }}
         </a>
       </footer>
+    </section>
+    <section tuiCardLarge appearance="floating" tuiForm="m">
+      <header tuiHeader="h6">
+        <hgroup tuiTitle>
+          <h2>{{ 'Electrum server' | i18n }}</h2>
+          <p tuiSubtitle>
+            {{
+              'Watch-only wallets read their history from your own Electrum server, such as Fulcrum or electrs on your StartOS server. CoinCounter connects to it only while a watch-only wallet exists.'
+                | i18n
+            }}
+          </p>
+        </hgroup>
+      </header>
+      @if (settings.value(); as settings) {
+        <tui-textfield>
+          <label tuiLabel>{{ 'Address' | i18n }}</label>
+          <input
+            tuiInput
+            placeholder="fulcrum.local:50002"
+            [(ngModel)]="address"
+          />
+        </tui-textfield>
+        <label tuiLabel>
+          <input type="checkbox" tuiSwitch [(ngModel)]="tls" />
+          {{ 'Use TLS' | i18n }}
+        </label>
+        @if (problem()) {
+          <div tuiNotification appearance="negative">{{ problem() }}</div>
+        } @else if (checked(); as checked) {
+          <div tuiNotification appearance="positive">
+            {{
+              'Connected to {software} at block {height}.'
+                | i18n: { software: checked.software, height: checked.height }
+            }}
+            @if (!checked.mainnet) {
+              {{ 'This server follows a test network.' | i18n }}
+            }
+          </div>
+        }
+        @if (settings.electrum.fingerprint) {
+          <p class="fingerprint">
+            {{
+              'Trusted certificate: {fingerprint}'
+                | i18n: { fingerprint: settings.electrum.fingerprint }
+            }}
+          </p>
+        }
+        <footer>
+          @if (settings.electrum.address) {
+            <button
+              tuiButton
+              appearance="secondary"
+              type="button"
+              (click)="forget(settings)"
+            >
+              {{ 'Remove' | i18n }}
+            </button>
+          }
+          <button
+            tuiButton
+            type="button"
+            [disabled]="!address().trim()"
+            [loading]="checking()"
+            (click)="connect(settings)"
+          >
+            {{ 'Check and save' | i18n }}
+          </button>
+        </footer>
+      } @else {
+        <tui-loader />
+      }
     </section>
     <section tuiCardLarge appearance="floating">
       <header tuiHeader="h6">
@@ -194,6 +275,13 @@ import { IMPORT_DIALOG } from './import-dialog'
     section {
       margin-block-end: 1.5rem;
     }
+
+    .fingerprint {
+      margin: 0;
+      color: var(--tui-text-secondary);
+      font: var(--tui-typography-body-s);
+      overflow-wrap: anywhere;
+    }
   `,
 })
 export default class SettingsView {
@@ -206,6 +294,15 @@ export default class SettingsView {
   protected readonly display = inject(Display)
   protected readonly currencies = CURRENCIES
   protected readonly settings = resource({ loader: () => this.api.settings() })
+  protected readonly address = linkedSignal(() =>
+    this.settings.hasValue() ? this.settings.value().electrum.address : '',
+  )
+  protected readonly tls = linkedSignal(() =>
+    this.settings.hasValue() ? this.settings.value().electrum.tls : true,
+  )
+  protected readonly checked = signal<ElectrumCheck | null>(null)
+  protected readonly checking = signal(false)
+  protected readonly problem = signal('')
 
   protected toggle(settings: Settings, code: Currency, on: boolean) {
     void this.save({
@@ -224,6 +321,37 @@ export default class SettingsView {
         })
         .subscribe(),
     )
+  }
+
+  protected async connect(settings: Settings) {
+    const address = this.address().trim()
+
+    this.checking.set(true)
+    this.problem.set('')
+
+    try {
+      const check = await this.api.checkElectrum({ address, tls: this.tls() })
+
+      this.checked.set(check)
+      await this.save({
+        ...settings,
+        electrum: { address, tls: this.tls(), fingerprint: check.fingerprint },
+      })
+    } catch (error) {
+      this.checked.set(null)
+      this.problem.set(this.i18n.explain(error))
+    } finally {
+      this.checking.set(false)
+    }
+  }
+
+  protected forget(settings: Settings) {
+    this.checked.set(null)
+    this.problem.set('')
+    void this.save({
+      ...settings,
+      electrum: { address: '', tls: true, fingerprint: '' },
+    })
   }
 
   protected async save(settings: Settings) {

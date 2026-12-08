@@ -113,6 +113,7 @@ test('fills back to the earliest entry, deriving the days no exchange traded', a
     ])
 
   new Store(db).addWallet({
+    watch: null,
     name: 'Old',
     type: 'other',
     notes: '',
@@ -194,7 +195,11 @@ test('with fiat off, nothing is asked', async () => {
   const db = open(':memory:')
   const asked: string[] = []
 
-  new Store(db).saveSettings({ fiat: false, currencies: ['USD'] })
+  new Store(db).saveSettings({
+    fiat: false,
+    currencies: ['USD'],
+    electrum: { address: '', tls: true, fingerprint: '' },
+  })
   await new PriceHistory(
     db,
     [exchange('A', ALL, everywhere('2026-12-07', 100), asked)],
