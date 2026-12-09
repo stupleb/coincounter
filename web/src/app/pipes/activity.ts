@@ -14,7 +14,7 @@ export class ActivityPipe implements PipeTransform {
     return describe(
       activity,
       (key, params) => this.i18n.t(key, params),
-      (sats, signed) => this.amount.transform(sats, signed),
+      sats => this.amount.transform(sats),
       problem => this.i18n.say(problem),
     )
   }

@@ -16,6 +16,7 @@ import {
   NodeWatcher,
   permissions,
   readBalances,
+  readPayments,
   type Get,
 } from '../src/lnd.ts'
 import { Problem } from '../src/problem.ts'
@@ -33,6 +34,243 @@ const channels = (local: number, unsettled = 0, opening = 0) => ({
   local_balance: { sat: String(local), msat: String(local * 1000) },
   unsettled_local_balance: { sat: String(unsettled) },
   pending_open_local_balance: { sat: String(opening) },
+})
+
+interface Ledger {
+  readonly pubkey: string
+  height: number
+  readonly transactions: ReturnType<typeof tx>[]
+  readonly invoices: ReturnType<typeof invoice>[]
+  readonly payments: ReturnType<typeof payment>[]
+}
+
+const tx = (tx_hash: string, amount: number, height = 0, label = '', fees = 0) => ({
+  tx_hash,
+  amount: String(amount),
+  total_fees: String(fees),
+  num_confirmations: height ? 1 : 0,
+  block_height: height,
+  label,
+})
+
+const invoice = (
+  at: number,
+  state: string,
+  settled = 0,
+  msat = 0,
+  hash = at.toString(16).padStart(64, '0'),
+) => ({
+  add_index: String(at),
+  settle_index: String(settled),
+  state,
+  amt_paid_msat: String(msat),
+  r_hash: Buffer.from(hash, 'hex').toString('base64'),
+})
+
+const payment = (
+  at: number,
+  status: string,
+  msat: number,
+  fee = 0,
+  to = 'peer',
+  hash = at.toString(16).padStart(64, 'f'),
+) => ({
+  payment_index: String(at),
+  payment_hash: hash,
+  status,
+  value_msat: String(msat),
+  fee_msat: String(fee * 1000),
+  htlcs: [{ route: { hops: [{ pub_key: 'peer' }, { pub_key: to }] } }],
+})
+
+// What LND's REST API answers about a ledger, paged as LND pages it.
+const answer = (ledger: Ledger, url: string) => {
+  const { pathname, searchParams } = new URL(url, 'https://lnd')
+  const number = (key: string) => Number(searchParams.get(key) ?? 0)
+  const page = <T>(items: readonly T[], at: (item: T) => string, max: number) => {
+    const list = searchParams.get('reversed')
+      ? items.slice(-max)
+      : items.filter(item => Number(at(item)) > number('index_offset')).slice(0, max)
+    const last = list.at(-1)
+
+    return { list, last: last ? at(last) : String(number('index_offset')) }
+  }
+
+  switch (pathname) {
+    case '/v1/getinfo':
+      return { identity_pubkey: ledger.pubkey, block_height: ledger.height }
+    case '/v1/transactions':
+      return {
+        transactions: ledger.transactions.filter(
+          tx => !tx.block_height || tx.block_height >= number('start_height'),
+        ),
+      }
+    case '/v1/invoices': {
+      const { list, last } = page(
+        ledger.invoices,
+        invoice => invoice.add_index,
+        number('num_max_invoices'),
+      )
+
+      return { invoices: list, last_index_offset: last }
+    }
+    case '/v1/payments': {
+      const { list, last } = page(
+        searchParams.get('include_incomplete')
+          ? ledger.payments
+          : ledger.payments.filter(payment => payment.status === 'SUCCEEDED'),
+        payment => payment.payment_index,
+        number('max_payments'),
+      )
+
+      return { payments: list, last_index_offset: last }
+    }
+  }
+
+  return undefined
+}
+
+const read =
+  (ledger: Ledger): Get =>
+  async <T>(path: string) =>
+    answer(ledger, path) as T
+
+test('the payments of the node from its first reading on, each once', async () => {
+  const ledger: Ledger = {
+    pubkey: 'self',
+    height: 100,
+    transactions: [tx('stale', 0, 0, '0:closechannel:1'), tx('old', 70_000, 90)],
+    invoices: [invoice(1, 'SETTLED', 1, 9_000_000)],
+    payments: [payment(1, 'SUCCEEDED', 3_000_000)],
+  }
+  const get = read(ledger)
+  const first = await readPayments(get, null)
+
+  assert.deepEqual(first, {
+    events: [],
+    cursor: {
+      pubkey: 'self',
+      height: 101,
+      unconfirmed: ['stale'],
+      invoices: 1,
+      settled: 0,
+      payments: 1,
+      inFlight: [],
+    },
+  })
+
+  ledger.height = 101
+  ledger.transactions.push(
+    tx('in', 50_000),
+    tx('out', -20_300, 101),
+    tx('sweep', 1_000, 101, '0:sweep'),
+    tx('open', -1_000_329, 0, '0:openchannel:2', 329),
+  )
+  ledger.invoices.push(
+    invoice(2, 'SETTLED', 2, 5_000_500),
+    invoice(3, 'OPEN'),
+    invoice(4, 'SETTLED', 3, 40_000_000, 'cc'.repeat(32)),
+    invoice(5, 'SETTLED', 4, 999),
+  )
+  ledger.payments.push(
+    payment(2, 'SUCCEEDED', 2_000_000, 1.5),
+    payment(3, 'IN_FLIGHT', 7_000_000),
+    payment(4, 'SUCCEEDED', 40_000_000, 2, 'self', 'cc'.repeat(32)),
+  )
+
+  const second = await readPayments(get, first.cursor)
+
+  assert.deepEqual(second, {
+    events: [
+      { kind: 'node-received', txid: 'in', sats: 50_000, confirmed: false },
+      { kind: 'node-sent', txid: 'out', sats: 20_300, confirmed: true },
+      { kind: 'channel-opened', txid: 'open', sats: 1_000_000, confirmed: false },
+      { kind: 'lightning-received', sats: 5_000 },
+      { kind: 'lightning-sent', sats: 2_001 },
+    ],
+    cursor: {
+      pubkey: 'self',
+      height: 102,
+      unconfirmed: ['stale', 'in', 'open'],
+      invoices: 2,
+      settled: 4,
+      payments: 4,
+      inFlight: [3],
+    },
+  })
+
+  ledger.height = 102
+
+  for (const confirmed of ['in', 'open']) {
+    const at = ledger.transactions.findIndex(tx => tx.tx_hash === confirmed)
+
+    ledger.transactions[at] = { ...ledger.transactions[at]!, num_confirmations: 1, block_height: 102 }
+  }
+
+  ledger.transactions.push(tx('close', 990_000, 102, '0:closechannel:2'))
+  ledger.invoices[2] = invoice(3, 'SETTLED', 5, 1_000)
+  ledger.payments[2] = payment(3, 'SUCCEEDED', 7_000_000, 0.7)
+
+  const third = await readPayments(get, second.cursor)
+
+  assert.deepEqual(third.events, [
+    { kind: 'node-received', txid: 'in', sats: 50_000, confirmed: true },
+    { kind: 'channel-opened', txid: 'open', sats: 1_000_000, confirmed: true },
+    { kind: 'channel-closed', txid: 'close', confirmed: true },
+    { kind: 'lightning-received', sats: 1 },
+    { kind: 'lightning-sent', sats: 7_000 },
+  ])
+  const fourth = await readPayments(get, third.cursor)
+
+  assert.deepEqual(fourth.events, [])
+  assert.deepEqual(
+    await readPayments(get, { ...third.cursor, pubkey: 'another node' }),
+    {
+      events: [],
+      cursor: {
+        pubkey: 'self',
+        height: 103,
+        unconfirmed: ['stale'],
+        invoices: 5,
+        settled: 0,
+        payments: 4,
+        inFlight: [],
+      },
+    },
+  )
+
+  ledger.height = 110
+
+  const ahead = await readPayments(get, fourth.cursor)
+
+  assert.equal(ahead.cursor.height, 103)
+
+  ledger.transactions.push(tx('late', 3_000, 108))
+  assert.deepEqual((await readPayments(get, ahead.cursor)).events, [
+    { kind: 'node-received', txid: 'late', sats: 3_000, confirmed: true },
+  ])
+})
+
+test('invoices and payments over more than a page', async () => {
+  const ledger: Ledger = {
+    pubkey: 'self',
+    height: 1,
+    transactions: [],
+    invoices: [],
+    payments: [],
+  }
+  const get = read(ledger)
+  const { cursor } = await readPayments(get, null)
+
+  for (let at = 1; at <= 2500; at++) {
+    ledger.invoices.push(invoice(at, 'SETTLED', at, 1000))
+    ledger.payments.push(payment(at, 'SUCCEEDED', 1000))
+  }
+
+  const { events } = await readPayments(get, cursor)
+
+  assert.equal(events.filter(({ kind }) => kind === 'lightning-received').length, 2500)
+  assert.equal(events.filter(({ kind }) => kind === 'lightning-sent').length, 2500)
 })
 
 test('the wallet and every channel, opening ones included', async () => {
@@ -223,6 +461,13 @@ const pem = readFileSync(cert, 'utf8')
 const other = readFileSync(certificate('other'), 'utf8')
 
 let reading = { onchain: 0, lightning: 0 }
+const served: Ledger = {
+  pubkey: 'self',
+  height: 150,
+  transactions: [],
+  invoices: [],
+  payments: [],
+}
 const seen: string[] = []
 const lnd = createServer(
   { key: readFileSync(key), cert: readFileSync(cert) },
@@ -261,6 +506,7 @@ const lnd = createServer(
     const answers: Record<string, unknown> = {
       '/v1/getinfo': {
         alias: 'regtest-node',
+        identity_pubkey: 'self',
         version: '0.21.8-beta commit=v0.21.8-beta',
         block_height: 150,
         synced_to_chain: true,
@@ -273,11 +519,12 @@ const lnd = createServer(
         waiting_close_channels: [],
       },
     }
-    const answer = answers[request.url ?? '']
+    const found =
+      answers[request.url ?? ''] ?? answer(served, request.url ?? '')
 
     response
-      .writeHead(answer ? 200 : 404, { 'content-type': 'application/json' })
-      .end(JSON.stringify(answer ?? { code: 5, message: 'Not Found' }))
+      .writeHead(found ? 200 : 404, { 'content-type': 'application/json' })
+      .end(JSON.stringify(found ?? { code: 5, message: 'Not Found' }))
   },
 ).listen(0, '127.0.0.1')
 
@@ -465,7 +712,7 @@ test('an answer that is not an object, or never ends', async () => {
   )
 })
 
-test('a change in the node is logged after its first reading; a long failure once, and its end', async () => {
+test('a payment of the node is logged after its first reading, but not a change in its balance; a long failure once, and its end', async () => {
   const db = open(':memory:')
   const store = new Store(db)
   const nodes = new NodeWatcher(db, () => {}, files)
@@ -489,25 +736,14 @@ test('a change in the node is logged after its first reading; a long failure onc
 
     reading = { onchain: 800, lightning: 690 }
     await nodes.sync()
+    assert.deepEqual(logged(), [])
+
+    served.transactions.push(tx('deposit', 200))
+    await nodes.sync()
+    await nodes.sync()
     assert.deepEqual(
-      logged().map(({ kind, wallet, walletId, ...detail }) => ({
-        kind,
-        wallet,
-        walletId,
-        ...('onchain' in detail && {
-          onchainChange: detail.onchainChange,
-          lightningMsatChange: detail.lightningMsatChange,
-        }),
-      })),
-      [
-        {
-          kind: 'node',
-          wallet: 'Node',
-          walletId: id,
-          onchainChange: -200,
-          lightningMsatChange: 190_000,
-        },
-      ],
+      logged().map(({ kind, wallet, walletId }) => ({ kind, wallet, walletId })),
+      [{ kind: 'node-received', wallet: 'Node', walletId: id }],
     )
 
     await broken.sync()

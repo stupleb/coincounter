@@ -235,7 +235,6 @@ export const ENGLISH = {
   '{wallet} is receiving {amount}, not yet confirmed.': 236,
   '{wallet} sent {amount}.': 237,
   '{wallet} is sending {amount}, not yet confirmed.': 238,
-  '{wallet}: on-chain {onchain} ({onchainChange}), Lightning {lightning} ({lightningChange}).': 239,
   '{wallet} has not synced for 10 minutes: {problem}': 240,
   '{wallet} syncs again.': 241,
   'Added {wallet}.': 242,
@@ -271,7 +270,6 @@ export const ENGLISH = {
   'Nothing has happened yet.': 272,
   'Show older': 273,
   'A watch-only wallet receives or sends bitcoin': 274,
-  'The balance of your LND node changes': 275,
   'A wallet has not synced for 10 minutes': 276,
   'Notifications': 277,
   'Watch-only wallets, the wallet following your LND node and sync problems can send you a message. Each wallet can be silenced in its own settings.': 278,
@@ -316,6 +314,17 @@ export const ENGLISH = {
   '1 day': 320,
   'The checksum of that descriptor does not match. Copy it again from your wallet app.': 321,
   'Paste one descriptor, or the receiving and change descriptors of one wallet.': 322,
+  '{wallet} is receiving {amount} on-chain, not yet confirmed.': 323,
+  '{wallet} received {amount} on-chain.': 324,
+  '{wallet} is sending {amount} on-chain, not yet confirmed.': 325,
+  '{wallet} sent {amount} on-chain.': 326,
+  '{wallet} is opening a channel of {amount}, not yet confirmed.': 327,
+  '{wallet} opened a channel of {amount}.': 328,
+  '{wallet} is closing a channel, not yet confirmed.': 329,
+  '{wallet} closed a channel.': 330,
+  '{wallet} received {amount} over Lightning.': 331,
+  '{wallet} paid {amount} over Lightning.': 332,
+  'Your LND node receives or sends bitcoin, or opens or closes a channel': 333,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

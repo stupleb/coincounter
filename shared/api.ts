@@ -271,17 +271,25 @@ export interface ErrorResponse {
 // One thing that happened, for the stream and for notifications. Amounts are in sats.
 export type ActivityDetail =
   | {
-      readonly kind: 'received' | 'sent'
+      // A channel opened counts its capacity.
+      readonly kind:
+        | 'received'
+        | 'sent'
+        | 'node-received'
+        | 'node-sent'
+        | 'channel-opened'
       readonly txid: string
       readonly sats: number
       readonly confirmed: boolean
     }
   | {
-      readonly kind: 'node'
-      readonly onchain: number
-      readonly lightningMsat: number
-      readonly onchainChange: number
-      readonly lightningMsatChange: number
+      readonly kind: 'channel-closed'
+      readonly txid: string
+      readonly confirmed: boolean
+    }
+  | {
+      readonly kind: 'lightning-received' | 'lightning-sent'
+      readonly sats: number
     }
   | { readonly kind: 'sync-failed'; readonly problem: ErrorResponse }
   | {

@@ -5,6 +5,7 @@ import { isIP } from 'node:net'
 import { connect } from 'node:tls'
 import {
   MAX_SATS,
+  type ActivityDetail,
   type ErrorResponse,
   type LndCheck,
   type LndConnection,
@@ -215,6 +216,255 @@ async function paidFrom(get: Get, closing: ReadonlySet<string>) {
     .reduce((total, utxo) => total + sats(utxo.amount_sat), 0)
 }
 
+interface Tx {
+  readonly tx_hash?: string
+  readonly amount?: string
+  readonly total_fees?: string
+  readonly num_confirmations?: number
+  readonly block_height?: number
+  readonly label?: string
+}
+
+interface Invoice {
+  readonly add_index?: string
+  readonly settle_index?: string
+  readonly state?: string
+  readonly amt_paid_msat?: string
+  readonly r_hash?: string
+}
+
+interface Payment {
+  readonly payment_index?: string
+  readonly payment_hash?: string
+  readonly status?: string
+  readonly value_msat?: string
+  readonly fee_msat?: string
+  readonly htlcs?: readonly {
+    readonly route?: {
+      readonly hops?: readonly { readonly pub_key?: string }[]
+    }
+  }[]
+}
+
+// Where reading the payments of the node with this key carries on from.
+export interface Cursor {
+  readonly pubkey: string
+  // The first block not yet read, and the transactions already reported unconfirmed.
+  readonly height: number
+  readonly unconfirmed: readonly string[]
+  // Invoices are read after this add index; a settlement after this settle index is new.
+  readonly invoices: number
+  readonly settled: number
+  // Payments are read after this index, and from the first of these still in flight.
+  readonly payments: number
+  readonly inFlight: readonly number[]
+}
+
+const PAGE = 1000
+
+const index = (value: unknown) => sats(value, Number.MAX_SAFE_INTEGER)
+
+const signed = (value: unknown) => {
+  const amount = Number(value ?? 0)
+
+  if (!Number.isSafeInteger(amount) || Math.abs(amount) > MAX_SATS) {
+    throw unexpected()
+  }
+
+  return amount
+}
+
+// Every invoice or payment after `from`, a page at a time.
+async function after<T>(get: Get, path: string, list: string, from: number) {
+  const items: T[] = []
+
+  for (let offset = from; ; ) {
+    const page = await get<Record<string, unknown>>(
+      `${path}&index_offset=${offset}`,
+    )
+    const batch = (page[list] ?? []) as T[]
+    const next = index(page['last_index_offset'])
+
+    items.push(...batch)
+
+    if (batch.length < PAGE || next <= offset) return items
+
+    offset = next
+  }
+}
+
+// A transaction of the node's on-chain wallet as an event, if it is one.
+const onchain = (tx: Tx): ActivityDetail | null => {
+  const txid = tx.tx_hash ?? ''
+  const label = tx.label ?? ''
+  const change = signed(tx.amount)
+  const confirmed = !!tx.num_confirmations
+
+  if (label.startsWith('0:openchannel')) {
+    return change < 0
+      ? {
+          kind: 'channel-opened',
+          txid,
+          sats: -change - sats(tx.total_fees),
+          confirmed,
+        }
+      : null
+  }
+
+  if (label.startsWith('0:closechannel')) {
+    return { kind: 'channel-closed', txid, confirmed }
+  }
+
+  // LND labels the rest of its own transactions, sweeps among them, 0:<type>.
+  if (label.startsWith('0:') || !change) return null
+
+  return {
+    kind: change > 0 ? 'node-received' : 'node-sent',
+    txid,
+    sats: Math.abs(change),
+    confirmed,
+  }
+}
+
+const IN_FLIGHT = ['IN_FLIGHT', 'INITIATED']
+
+// What the node received and paid since the cursor, and where the next reading carries on; a node not read before starts from now.
+export async function readPayments(get: Get, cursor: Cursor | null) {
+  const info = await get<{ identity_pubkey?: string; block_height?: number }>(
+    '/v1/getinfo',
+  )
+  const pubkey = String(info.identity_pubkey ?? '')
+  const tip = index(info.block_height)
+  const unconfirmed = (txs: readonly Tx[]) =>
+    txs.filter(tx => !tx.num_confirmations).map(tx => tx.tx_hash ?? '')
+  const events: ActivityDetail[] = []
+
+  if (cursor?.pubkey !== pubkey) {
+    const [{ transactions = [] }, { invoices = [] }, { payments = [] }] =
+      await Promise.all([
+        get<{ transactions?: readonly Tx[] }>(
+          `/v1/transactions?start_height=${tip + 1}&end_height=-1`,
+        ),
+        get<{ invoices?: readonly Invoice[] }>(
+          '/v1/invoices?reversed=true&num_max_invoices=1',
+        ),
+        get<{ payments?: readonly Payment[] }>(
+          '/v1/payments?reversed=true&max_payments=1',
+        ),
+      ])
+
+    return {
+      events,
+      cursor: {
+        pubkey,
+        height: tip + 1,
+        unconfirmed: unconfirmed(transactions),
+        invoices: index(invoices[0]?.add_index),
+        settled: 0,
+        payments: index(payments[0]?.payment_index),
+        inFlight: [],
+      },
+    }
+  }
+
+  const [{ transactions = [] }, invoices, payments] = await Promise.all([
+    get<{ transactions?: readonly Tx[] }>(
+      `/v1/transactions?start_height=${cursor.height}&end_height=-1`,
+    ),
+    after<Invoice>(
+      get,
+      `/v1/invoices?num_max_invoices=${PAGE}`,
+      'invoices',
+      cursor.invoices,
+    ),
+    after<Payment>(
+      get,
+      `/v1/payments?max_payments=${PAGE}&include_incomplete=true`,
+      'payments',
+      Math.min(cursor.payments, ...cursor.inFlight.map(at => at - 1)),
+    ),
+  ])
+  // Paid from the node back to itself, as when rebalancing its channels.
+  const circular = new Set(
+    payments
+      .filter(payment =>
+        payment.htlcs?.some(htlc => htlc.route?.hops?.at(-1)?.pub_key === pubkey),
+      )
+      .map(payment => payment.payment_hash),
+  )
+  const open = invoices
+    .filter(invoice => invoice.state === 'OPEN' || invoice.state === 'ACCEPTED')
+    .map(invoice => index(invoice.add_index))
+
+  for (const tx of transactions) {
+    const event =
+      tx.num_confirmations || !cursor.unconfirmed.includes(tx.tx_hash ?? '')
+        ? onchain(tx)
+        : null
+
+    if (event) events.push(event)
+  }
+
+  for (const invoice of invoices) {
+    const sats = Math.floor(index(invoice.amt_paid_msat) / 1000)
+
+    if (
+      sats &&
+      invoice.state === 'SETTLED' &&
+      index(invoice.settle_index) > cursor.settled &&
+      !circular.has(Buffer.from(invoice.r_hash ?? '', 'base64').toString('hex'))
+    ) {
+      events.push({ kind: 'lightning-received', sats })
+    }
+  }
+
+  for (const payment of payments) {
+    const at = index(payment.payment_index)
+    const sats = Math.floor(
+      (index(payment.value_msat) + index(payment.fee_msat)) / 1000,
+    )
+
+    if (
+      sats &&
+      payment.status === 'SUCCEEDED' &&
+      (at > cursor.payments || cursor.inFlight.includes(at)) &&
+      !circular.has(payment.payment_hash)
+    ) {
+      events.push({ kind: 'lightning-sent', sats })
+    }
+  }
+
+  return {
+    events,
+    cursor: {
+      pubkey,
+      height:
+        Math.max(
+          cursor.height - 1,
+          ...transactions.map(tx => index(tx.block_height)),
+        ) + 1,
+      unconfirmed: unconfirmed(transactions),
+      invoices: open.length
+        ? Math.min(...open) - 1
+        : Math.max(
+            cursor.invoices,
+            ...invoices.map(invoice => index(invoice.add_index)),
+          ),
+      settled: Math.max(
+        cursor.settled,
+        ...invoices.map(invoice => index(invoice.settle_index)),
+      ),
+      payments: Math.max(
+        cursor.payments,
+        ...payments.map(payment => index(payment.payment_index)),
+      ),
+      inFlight: payments
+        .filter(payment => IN_FLIGHT.includes(payment.status ?? ''))
+        .map(payment => index(payment.payment_index)),
+    },
+  }
+}
+
 // Varints and length-prefixed fields, as both macaroons and protobuf write them.
 const reader = (bytes: Uint8Array) => {
   let at = 0
@@ -344,7 +594,7 @@ const MACAROON = /^(?:[0-9a-f]{2})+$/i
 
 interface WalletRow {
   readonly id: number
-  readonly synced_at: string | null
+  readonly node_cursor: string | null
 }
 
 interface Reading {
@@ -500,7 +750,7 @@ export class NodeWatcher {
   private async run(id?: number) {
     const wallet = this.db
       .prepare(
-        "SELECT id, synced_at FROM wallets WHERE node = 'lnd' AND (? IS NULL OR id = ?)",
+        "SELECT id, node_cursor FROM wallets WHERE node = 'lnd' AND (? IS NULL OR id = ?)",
       )
       .get(id ?? null, id ?? null) as WalletRow | undefined
 
@@ -508,11 +758,24 @@ export class NodeWatcher {
 
     try {
       const node = this.node()
-      const { onchain, lightningMsat } = await readBalances(<T>(path: string) =>
-        call<T>(node, path),
-      )
+      const get = <T>(path: string) => call<T>(node, path)
+      const { onchain, lightningMsat } = await readBalances(get)
+      const saved: Cursor | null = wallet.node_cursor
+        ? JSON.parse(wallet.node_cursor)
+        : null
+      const { events, cursor } = await readPayments(get, saved)
+      const changed = this.db.transaction(() => {
+        for (const event of events) log(this.db, event, wallet.id)
 
-      if (this.record(wallet, onchain, lightningMsat)) this.changed()
+        this.db
+          .prepare('UPDATE wallets SET node_cursor = ? WHERE id = ?')
+          .run(JSON.stringify(cursor), wallet.id)
+        synced(this.db, wallet.id, null)
+
+        return this.record(wallet.id, onchain, lightningMsat) || !!events.length
+      })()
+
+      if (changed) this.changed()
     } catch (error) {
       const problem: ErrorResponse =
         error instanceof Problem
@@ -526,67 +789,34 @@ export class NodeWatcher {
   }
 
   // Keeps today's reading unless it matches the day before, and says whether the history changed.
-  private record(
-    { id: wallet, synced_at }: WalletRow,
-    onchain: number,
-    lightningMsat: number,
-  ) {
+  private record(wallet: number, onchain: number, lightningMsat: number) {
     const day = toDay(Date.now())
+    const today = this.db
+      .prepare(
+        'SELECT onchain, lightning_msat FROM node_balances WHERE wallet_id = ? AND day = ?',
+      )
+      .get(wallet, day) as Reading | undefined
+    const before = this.db
+      .prepare(
+        'SELECT onchain, lightning_msat FROM node_balances WHERE wallet_id = ? AND day < ? ORDER BY day DESC LIMIT 1',
+      )
+      .get(wallet, day) as Reading | undefined
 
-    return this.db.transaction(() => {
-      const today = this.db
-        .prepare(
-          'SELECT onchain, lightning_msat FROM node_balances WHERE wallet_id = ? AND day = ?',
-        )
-        .get(wallet, day) as Reading | undefined
-      const before = this.db
-        .prepare(
-          'SELECT onchain, lightning_msat FROM node_balances WHERE wallet_id = ? AND day < ? ORDER BY day DESC LIMIT 1',
-        )
-        .get(wallet, day) as Reading | undefined
-      const same =
-        before?.onchain === onchain && before.lightning_msat === lightningMsat
-      const last = today ?? before
-      const sats = (msat: number) => Math.floor(msat / 1000)
+    if (before?.onchain === onchain && before.lightning_msat === lightningMsat) {
+      this.db
+        .prepare('DELETE FROM node_balances WHERE wallet_id = ? AND day = ?')
+        .run(wallet, day)
 
-      // The first reading after the wallet starts following the node reports nothing.
-      if (
-        synced_at &&
-        last &&
-        (last.onchain !== onchain ||
-          sats(last.lightning_msat) !== sats(lightningMsat))
-      ) {
-        log(
-          this.db,
-          {
-            kind: 'node',
-            onchain,
-            lightningMsat,
-            onchainChange: onchain - last.onchain,
-            lightningMsatChange: lightningMsat - last.lightning_msat,
-          },
-          wallet,
-        )
-      }
+      return !!today
+    }
 
-      if (same) {
-        this.db
-          .prepare('DELETE FROM node_balances WHERE wallet_id = ? AND day = ?')
-          .run(wallet, day)
-      } else {
-        this.db
-          .prepare(
-            `INSERT INTO node_balances (wallet_id, day, onchain, lightning_msat) VALUES (?, ?, ?, ?)
-             ON CONFLICT DO UPDATE SET onchain = excluded.onchain, lightning_msat = excluded.lightning_msat`,
-          )
-          .run(wallet, day, onchain, lightningMsat)
-      }
+    this.db
+      .prepare(
+        `INSERT INTO node_balances (wallet_id, day, onchain, lightning_msat) VALUES (?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET onchain = excluded.onchain, lightning_msat = excluded.lightning_msat`,
+      )
+      .run(wallet, day, onchain, lightningMsat)
 
-      synced(this.db, wallet, null)
-
-      return same
-        ? !!today
-        : today?.onchain !== onchain || today.lightning_msat !== lightningMsat
-    })()
+    return today?.onchain !== onchain || today.lightning_msat !== lightningMsat
   }
 }

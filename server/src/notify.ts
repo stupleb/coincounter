@@ -50,13 +50,11 @@ const group = (digits: number, separator: string) =>
 // Bitcoin to 8 places, as the app shows it in that language.
 const btc =
   (language: Language) =>
-  (sats: number, signed = false) => {
+  (sats: number) => {
     const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
-    const size = Math.abs(sats)
-    const fraction = size % 1e8
-    const sign = sats < 0 ? '−' : signed && sats > 0 ? '+' : ''
+    const fraction = sats % 1e8
 
-    return `${sign}${group((size - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
+    return `${group((sats - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
   }
 
 const isKey = (text: string): text is I18nKey => text in ENGLISH
@@ -71,7 +69,7 @@ export function message(
     t(isKey(error) ? error : 'Something went wrong.', params),
   )
 
-  return detail.kind === 'received' || detail.kind === 'sent'
+  return 'txid' in detail
     ? `${text}\n${t('Transaction {txid}', { txid: detail.txid })}`
     : text
 }

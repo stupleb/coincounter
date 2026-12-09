@@ -10,52 +10,76 @@ type Say = (
 export const NOTICE_OF: Partial<Record<ActivityDetail['kind'], Notice>> = {
   received: 'chain',
   sent: 'chain',
-  node: 'node',
+  'node-received': 'node',
+  'node-sent': 'node',
+  'channel-opened': 'node',
+  'channel-closed': 'node',
+  'lightning-received': 'node',
+  'lightning-sent': 'node',
   'sync-failed': 'sync',
   'sync-restored': 'sync',
 }
 
-const sats = (msat: number) => Math.floor(msat / 1000)
+// What a transaction says once confirmed, and before.
+const TX = {
+  received: [
+    '{wallet} received {amount}.',
+    '{wallet} is receiving {amount}, not yet confirmed.',
+  ],
+  sent: [
+    '{wallet} sent {amount}.',
+    '{wallet} is sending {amount}, not yet confirmed.',
+  ],
+  'node-received': [
+    '{wallet} received {amount} on-chain.',
+    '{wallet} is receiving {amount} on-chain, not yet confirmed.',
+  ],
+  'node-sent': [
+    '{wallet} sent {amount} on-chain.',
+    '{wallet} is sending {amount} on-chain, not yet confirmed.',
+  ],
+  'channel-opened': [
+    '{wallet} opened a channel of {amount}.',
+    '{wallet} is opening a channel of {amount}, not yet confirmed.',
+  ],
+} as const satisfies Record<string, readonly [I18nKey, I18nKey]>
 
 // What happened, in a sentence of the reader's language.
 export function describe(
   activity: ActivityDetail & { readonly wallet: string | null },
   say: Say,
-  amount: (sats: number, signed?: boolean) => string,
+  amount: (sats: number) => string,
   explain: (problem: ErrorResponse) => string,
 ): string {
   const wallet = activity.wallet ?? ''
 
   switch (activity.kind) {
     case 'received':
-      return say(
-        activity.confirmed
-          ? '{wallet} received {amount}.'
-          : '{wallet} is receiving {amount}, not yet confirmed.',
-        { wallet, amount: amount(activity.sats) },
-      )
     case 'sent':
+    case 'node-received':
+    case 'node-sent':
+    case 'channel-opened':
+      return say(TX[activity.kind][activity.confirmed ? 0 : 1], {
+        wallet,
+        amount: amount(activity.sats),
+      })
+    case 'channel-closed':
       return say(
         activity.confirmed
-          ? '{wallet} sent {amount}.'
-          : '{wallet} is sending {amount}, not yet confirmed.',
-        { wallet, amount: amount(activity.sats) },
+          ? '{wallet} closed a channel.'
+          : '{wallet} is closing a channel, not yet confirmed.',
+        { wallet },
       )
-    case 'node':
-      return say(
-        '{wallet}: on-chain {onchain} ({onchainChange}), Lightning {lightning} ({lightningChange}).',
-        {
-          wallet,
-          onchain: amount(activity.onchain),
-          onchainChange: amount(activity.onchainChange, true),
-          lightning: amount(sats(activity.lightningMsat)),
-          lightningChange: amount(
-            sats(activity.lightningMsat) -
-              sats(activity.lightningMsat - activity.lightningMsatChange),
-            true,
-          ),
-        },
-      )
+    case 'lightning-received':
+      return say('{wallet} received {amount} over Lightning.', {
+        wallet,
+        amount: amount(activity.sats),
+      })
+    case 'lightning-sent':
+      return say('{wallet} paid {amount} over Lightning.', {
+        wallet,
+        amount: amount(activity.sats),
+      })
     case 'sync-failed':
       return say('{wallet} has not synced for 10 minutes: {problem}', {
         wallet,
