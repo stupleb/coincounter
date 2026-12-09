@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { once } from 'node:events'
+import { createServer, type AddressInfo } from 'node:net'
+import { after, test } from 'node:test'
 import { hex } from '@scure/base'
 import { p2wpkh, Transaction } from '@scure/btc-signer'
-import { scan } from '../src/chain.ts'
+import { activities } from '../src/activity.ts'
+import { scan, Watcher } from '../src/chain.ts'
+import { open } from '../src/db.ts'
+import { Store } from '../src/store.ts'
 import { output, readWatch, scripthash } from '../src/watch.ts'
 
-const WATCH = readWatch(
-  'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs',
-  'wpkh',
-)
+const ZPUB =
+  'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs'
+const WATCH = readWatch(ZPUB, 'wpkh')
 const SOMEONE = p2wpkh(new Uint8Array(33).fill(2)).script
 
 const transaction = (
@@ -89,4 +93,97 @@ test('a receive, then a spend with change, seen from the wallet', async () => {
       },
     ],
   )
+})
+
+test('a sync reports a receipt when seen and when confirmed, and leaves an unchanged wallet alone', async () => {
+  const receive = output(WATCH, 0, 0).script
+  const funding = transaction([['22'.repeat(32), 0]], [[SOMEONE, 60_000]])
+  const incoming = transaction([[funding.id, 0]], [[receive, 50_000]])
+  const raw = new Map(
+    [funding, incoming].map(tx => [tx.id, hex.encode(tx.toBytes())]),
+  )
+  let history: { tx_hash: string; height: number }[] = []
+  const answer = (method: string, [param]: readonly unknown[]) =>
+    method === 'server.version'
+      ? ['Fake', '1.4']
+      : method === 'server.features'
+        ? {
+            genesis_hash:
+              '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f',
+          }
+        : method === 'blockchain.scripthash.get_history'
+          ? param === scripthash(receive)
+            ? history
+            : []
+          : method === 'blockchain.transaction.get'
+            ? raw.get(String(param))
+            : HEADER
+  const electrum = createServer(socket => {
+    let buffer = ''
+
+    socket.on('data', chunk => {
+      buffer += chunk
+
+      for (let end; (end = buffer.indexOf('\n')) >= 0;) {
+        const { id, method, params } = JSON.parse(buffer.slice(0, end)) as {
+          id: number
+          method: string
+          params: unknown[]
+        }
+
+        buffer = buffer.slice(end + 1)
+        socket.write(
+          `${JSON.stringify({ jsonrpc: '2.0', id, result: answer(method, params) })}\n`,
+        )
+      }
+    })
+  }).listen(0, '127.0.0.1')
+
+  await once(electrum, 'listening')
+  after(() => electrum.close())
+
+  const db = open(':memory:')
+  const watcher = new Watcher(db, () => {}, {
+    address: `127.0.0.1:${(electrum.address() as AddressInfo).port}`,
+    tls: false,
+    fingerprint: '',
+  })
+
+  new Store(db).addWallet({
+    name: 'Vault',
+    type: 'hardware',
+    notes: '',
+    archived: false,
+    excluded: false,
+    notify: true,
+    balance: null,
+    watch: { key: ZPUB, script: 'wpkh', gap: 5 },
+    node: false,
+  })
+
+  const received = () =>
+    activities(db, null)
+      .activities.flatMap(activity =>
+        activity.kind === 'received' ? [activity.confirmed] : [],
+      )
+      .toReversed()
+  const writes = db.prepare('SELECT total_changes()').pluck()
+
+  history = [{ tx_hash: incoming.id, height: 0 }]
+  await watcher.sync()
+  assert.deepEqual(received(), [])
+
+  history = []
+  await watcher.sync()
+  history = [{ tx_hash: incoming.id, height: 0 }]
+  await watcher.sync()
+  history = [{ tx_hash: incoming.id, height: 101 }]
+  await watcher.sync()
+  assert.deepEqual(received(), [false, true])
+
+  const before = writes.get() as number
+
+  await watcher.sync()
+  assert.equal((writes.get() as number) - before, 1)
+  assert.deepEqual(received(), [false, true])
 })

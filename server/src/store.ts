@@ -22,6 +22,7 @@ import {
   type WatchInfo,
 } from '../../shared/api.ts'
 import { after, toDay } from '../../shared/days.ts'
+import { log } from './activity.ts'
 import type { Db } from './db.ts'
 import type { Item, MoveItem, Rows } from './import.ts'
 import {
@@ -43,6 +44,7 @@ interface WalletRow {
   readonly notes: string
   readonly archived: number
   readonly excluded: number
+  readonly notify: number
   readonly watch: string | null
   readonly node: string | null
   readonly gap: number
@@ -100,6 +102,12 @@ const walletParams = (wallet: WalletFields) => ({
   notes: wallet.notes,
   archived: Number(wallet.archived),
   excluded: Number(wallet.excluded),
+  notify: Number(wallet.notify),
+})
+
+const amount = ({ day, sats }: { day: string; sats: number }) => ({
+  day,
+  sats,
 })
 
 const moveParams = (move: MoveFields) => ({
@@ -230,8 +238,8 @@ export class Store {
       const id = Number(
         this.db
           .prepare(
-            `INSERT INTO wallets (name, type, notes, archived, excluded, watch, gap, node)
-             VALUES (@name, @type, @notes, @archived, @excluded, @watch, @gap, @node)`,
+            `INSERT INTO wallets (name, type, notes, archived, excluded, notify, watch, gap, node)
+             VALUES (@name, @type, @notes, @archived, @excluded, @notify, @watch, @gap, @node)`,
           )
           .run({
             ...walletParams(wallet),
@@ -244,6 +252,8 @@ export class Store {
       if (wallet.balance && !watch && !node) {
         this.insertBalance(id, wallet.balance)
       }
+
+      log(this.db, { kind: 'wallet-added' }, id)
 
       return id
     })()
@@ -273,6 +283,7 @@ export class Store {
         "UPDATE wallets SET node = 'lnd', synced_at = NULL, sync_error = NULL WHERE id = ?",
       )
       .run(id)
+    log(this.db, { kind: 'wallet-following' }, id)
   }
 
   // Starts watching a wallet kept by hand, or changes what a watched one watches.
@@ -314,6 +325,7 @@ export class Store {
           'UPDATE wallets SET watch = ?, gap = ?, synced_at = NULL, sync_error = NULL WHERE id = ?',
         )
         .run(descriptor, fields.gap, id)
+      log(this.db, { kind: 'wallet-watched' }, id)
     })()
   }
 
@@ -321,12 +333,14 @@ export class Store {
     const { changes } = this.db
       .prepare(
         `UPDATE wallets
-         SET name = @name, type = @type, notes = @notes, archived = @archived, excluded = @excluded
+         SET name = @name, type = @type, notes = @notes, archived = @archived, excluded = @excluded, notify = @notify
          WHERE id = @id`,
       )
       .run({ id, ...walletParams(wallet) })
 
     if (!changes) fail(404, 'Not found')
+
+    log(this.db, { kind: 'wallet-edited' }, id)
   }
 
   deleteWallet(id: number) {
@@ -346,43 +360,56 @@ export class Store {
       )
     }
 
-    this.db.prepare('DELETE FROM wallets WHERE id = ?').run(id)
+    this.db.transaction(() => {
+      log(this.db, { kind: 'wallet-deleted' }, id)
+      this.db.prepare('DELETE FROM wallets WHERE id = ?').run(id)
+    })()
   }
 
   addBalance(wallet: number, balance: BalanceFields) {
     this.name(wallet)
     this.byHand([wallet])
-    this.change([wallet], () => this.insertBalance(wallet, balance))
+    this.change([wallet], () => {
+      this.insertBalance(wallet, balance)
+      log(this.db, { kind: 'balance-added', ...amount(balance) }, wallet)
+    })
   }
 
   saveBalance(id: number, balance: BalanceFields) {
-    this.change([this.balance(id).wallet_id], () =>
+    const wallet = this.balance(id).wallet_id
+
+    this.change([wallet], () => {
       this.db
         .prepare(
           'UPDATE balances SET day = @day, sats = @sats, note = @note WHERE id = @id',
         )
-        .run({ id, ...balance }),
-    )
+        .run({ id, ...balance })
+      log(this.db, { kind: 'balance-edited', ...amount(balance) }, wallet)
+    })
   }
 
   deleteBalance(id: number) {
-    this.change([this.balance(id).wallet_id], () =>
-      this.db.prepare('DELETE FROM balances WHERE id = ?').run(id),
-    )
+    const old = this.balance(id)
+
+    this.change([old.wallet_id], () => {
+      this.db.prepare('DELETE FROM balances WHERE id = ?').run(id)
+      log(this.db, { kind: 'balance-deleted', ...amount(old) }, old.wallet_id)
+    })
   }
 
   addMove(move: MoveFields) {
     this.name(move.from)
     this.name(move.to)
     this.byHand([move.from, move.to])
-    this.change([move.from, move.to], () =>
+    this.change([move.from, move.to], () => {
       this.db
         .prepare(
           `INSERT INTO moves (from_wallet_id, to_wallet_id, day, sats, fee_sats, fee_from_amount, note)
            VALUES (@from, @to, @day, @sats, @fee, @feeFromAmount, @note)`,
         )
-        .run(moveParams(move)),
-    )
+        .run(moveParams(move))
+      this.logMove('move-added', move.from, move.to, move)
+    })
   }
 
   saveMove(id: number, move: MoveFields) {
@@ -393,7 +420,7 @@ export class Store {
     this.byHand([move.from, move.to])
     this.change(
       [old.from_wallet_id, old.to_wallet_id, move.from, move.to],
-      () =>
+      () => {
         this.db
           .prepare(
             `UPDATE moves
@@ -401,16 +428,28 @@ export class Store {
                  fee_sats = @fee, fee_from_amount = @feeFromAmount, note = @note
              WHERE id = @id`,
           )
-          .run({ id, ...moveParams(move) }),
+          .run({ id, ...moveParams(move) })
+        this.logMove('move-edited', move.from, move.to, move)
+      },
     )
   }
 
   deleteMove(id: number) {
-    const { from_wallet_id, to_wallet_id } = this.move(id)
+    const old = this.move(id)
 
-    this.change([from_wallet_id, to_wallet_id], () =>
-      this.db.prepare('DELETE FROM moves WHERE id = ?').run(id),
-    )
+    this.change([old.from_wallet_id, old.to_wallet_id], () => {
+      this.db.prepare('DELETE FROM moves WHERE id = ?').run(id)
+      this.logMove('move-deleted', old.from_wallet_id, old.to_wallet_id, old)
+    })
+  }
+
+  private logMove(
+    kind: 'move-added' | 'move-edited' | 'move-deleted',
+    from: number,
+    to: number,
+    { day, sats }: { day: string; sats: number },
+  ) {
+    log(this.db, { kind, to: this.name(to), day, sats }, from)
   }
 
   settings(): Settings {
@@ -461,6 +500,7 @@ export class Store {
           'UPDATE currencies SET tracked = code IN (SELECT value FROM json_each(?))',
         )
         .run(JSON.stringify(settings.currencies))
+      log(this.db, { kind: 'settings' })
     })()
   }
 
@@ -484,7 +524,7 @@ export class Store {
   ledger() {
     const wallets = this.db
       .prepare(
-        `SELECT id, name, type, notes, archived, excluded, watch, node, gap, synced_at, sync_error
+        `SELECT id, name, type, notes, archived, excluded, notify, watch, node, gap, synced_at, sync_error
          FROM wallets ORDER BY name COLLATE NOCASE, id`,
       )
       .all() as WalletRow[]
@@ -513,6 +553,7 @@ export class Store {
           notes: row.notes,
           archived: !!row.archived,
           excluded: !!row.excluded,
+          notify: !!row.notify,
           sats: entries.at(-1)?.after ?? 0,
           updated: entries.at(-1)?.day ?? null,
           watch: row.watch ? watchInfo(row, row.watch, txs) : null,
@@ -623,14 +664,17 @@ export class Store {
     }
 
     const addWallet = this.db.prepare(
-      `INSERT INTO wallets (name, type, notes, archived, excluded)
-       VALUES (@name, @type, @notes, @archived, @excluded)`,
+      `INSERT INTO wallets (name, type, notes, archived, excluded, notify)
+       VALUES (@name, @type, @notes, @archived, @excluded, @notify)`,
     )
 
     for (const [key, wallet] of wallets) {
       if (!ids.has(key)) {
         ids.set(key, [
-          Number(addWallet.run(walletParams(wallet)).lastInsertRowid),
+          Number(
+            addWallet.run(walletParams({ ...wallet, notify: true }))
+              .lastInsertRowid,
+          ),
         ])
         created.push(wallet.name)
       }

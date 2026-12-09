@@ -1,22 +1,31 @@
 import express, { type Request } from 'express'
 import {
+  CHANNELS,
   CURRENCIES,
+  LANGUAGES,
   MAX_SATS,
   NAME_LENGTH,
   NOTE_LENGTH,
+  NOTICES,
+  SMTP_SECURITY,
   WALLET_TYPES,
   WATCH_SCRIPTS,
   type BalanceFields,
+  type Channel,
+  type ChannelConfigs,
+  type ChannelFields,
   type ElectrumCheck,
   type ElectrumSettings,
   type LndConnection,
   type MoveFields,
   type Session,
   type SettingsPage,
+  type Smtp,
   type WalletFields,
   type WatchFields,
   type WatchPreview,
 } from '../../shared/api.ts'
+import { activities, log, seen } from './activity.ts'
 import {
   COOKIE,
   endSession,
@@ -32,8 +41,9 @@ import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
 import { readCsv } from './import.ts'
 import type { NodeWatcher } from './lnd.ts'
+import type { Notifier } from './notify.ts'
 import type { PriceFeed } from './prices.ts'
-import { fail } from './problem.ts'
+import { fail, type Message } from './problem.ts'
 import { feeFits, isDay } from './rules.ts'
 import { Electrum, serverAt } from './electrum.ts'
 import { output, readWatch } from './watch.ts'
@@ -75,6 +85,7 @@ const wallet = (body: Body): WalletFields => ({
   notes: text(body['notes'], NOTE_LENGTH),
   archived: flag(body['archived']),
   excluded: flag(body['excluded']),
+  notify: flag(body['notify'] ?? true),
 })
 
 const balance = (body: Body): BalanceFields => ({
@@ -126,6 +137,118 @@ const lnd = (body: Body): LndConnection => ({
   cert: text(body['cert'] ?? '', 20_000),
 })
 
+const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/
+
+const email = (value: unknown) => {
+  const address = text(value, 254)
+
+  return EMAIL.test(address)
+    ? address
+    : fail(400, 'Enter an email address, such as you@example.com.')
+}
+
+// A password or token: kept as typed, on one line.
+const secret = (value: unknown, max: number) =>
+  typeof value === 'string' && value.length <= max && !/[\r\n]/.test(value)
+    ? value
+    : invalid()
+
+// Text of the given form, or a 400 with the message.
+const matching = (
+  value: unknown,
+  max: number,
+  pattern: RegExp,
+  message: Message,
+) => {
+  const found = text(value, max)
+
+  return pattern.test(found) ? found : fail(400, message)
+}
+
+const smtp = (body: Body): Smtp => ({
+  host: matching(
+    body['host'],
+    253,
+    /^[\w.:-]+$/,
+    'Enter the mail server as a host name.',
+  ),
+  port: whole(body['port'], 1, 65_535),
+  security: SMTP_SECURITY.find(mode => mode === body['security']) ?? invalid(),
+  user: text(body['user'] ?? '', 254),
+  password: secret(body['password'] ?? '', 500),
+  from: email(body['from']),
+})
+
+const ntfy = (body: Body): ChannelConfigs['ntfy'] => {
+  const server = text(body['server'], 300)
+  const url = URL.parse(server)
+
+  if (
+    !url ||
+    !['https:', 'http:'].includes(url.protocol) ||
+    url.username ||
+    url.search ||
+    url.hash
+  ) {
+    fail(
+      400,
+      'Enter the ntfy server as a web address, such as https://ntfy.sh.',
+    )
+  }
+
+  return {
+    server,
+    topic: matching(
+      body['topic'],
+      64,
+      /^[-\w]{1,64}$/,
+      'A topic is up to 64 letters, digits, - or _.',
+    ),
+    token: secret(body['token'] ?? '', 200),
+  }
+}
+
+const telegram = (body: Body): ChannelConfigs['telegram'] => ({
+  token: matching(
+    body['token'] ?? '',
+    130,
+    /^(\d{1,20}:[\w-]{20,100})?$/,
+    'Enter the token BotFather gave your bot.',
+  ),
+  chat: matching(
+    body['chat'],
+    40,
+    /^(-?\d{1,20}|@\w{4,32})$/,
+    'Enter the chat ID, such as 123456789.',
+  ),
+})
+
+const channelFields = (kind: Channel, body: Body): ChannelFields => {
+  const config = record(body['config'])
+  const notices = Array.isArray(body['notices'])
+    ? (body['notices'] as unknown[])
+    : invalid()
+
+  return {
+    config:
+      kind === 'email'
+        ? {
+            to: email(config['to']),
+            smtp: config['smtp'] === null ? null : smtp(record(config['smtp'])),
+          }
+        : kind === 'ntfy'
+          ? ntfy(config)
+          : telegram(config),
+    notices: NOTICES.filter(notice => notices.includes(notice)),
+    language:
+      LANGUAGES.find(language => language === body['language']) ?? invalid(),
+  }
+}
+
+const channel = (request: Request) =>
+  CHANNELS.find(kind => kind === request.params['channel']) ??
+  fail(404, 'Not found')
+
 const id = (request: Request) =>
   whole(Number(request.params['id']), 1, Number.MAX_SAFE_INTEGER)
 
@@ -138,6 +261,7 @@ export function api(
   history: PriceHistory,
   watcher: Watcher,
   nodes: NodeWatcher,
+  notifier: Notifier,
 ) {
   const store = new Store(db)
   const router = express.Router()
@@ -355,6 +479,10 @@ export function api(
       fail(400, 'The file has problems, so nothing was imported.')
     }
 
+    if (apply && plan.balances + plan.moves) {
+      log(db, { kind: 'imported', entries: plan.balances + plan.moves })
+    }
+
     response.json(plan)
   })
 
@@ -399,6 +527,40 @@ export function api(
     })
     void feed.refresh()
     void watcher.sync()
+    response.status(204).end()
+  })
+
+  router.get('/activity', (request, response) => {
+    const before = request.query['before']
+
+    response.json(
+      activities(
+        db,
+        before === undefined
+          ? null
+          : whole(Number(before), 1, Number.MAX_SAFE_INTEGER),
+      ),
+    )
+  })
+
+  router.post('/activity/seen', (request, response) => {
+    seen(db, whole(body(request)['id'], 0, Number.MAX_SAFE_INTEGER))
+    response.status(204).end()
+  })
+
+  router.get('/notifications', (_, response) => {
+    response.json(notifier.page())
+  })
+
+  router.put('/notifications/:channel', async (request, response) => {
+    const kind = channel(request)
+
+    await notifier.save(kind, channelFields(kind, body(request)))
+    response.status(204).end()
+  })
+
+  router.delete('/notifications/:channel', (request, response) => {
+    notifier.remove(channel(request))
     response.status(204).end()
   })
 

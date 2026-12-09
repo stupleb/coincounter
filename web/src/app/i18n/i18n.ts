@@ -21,12 +21,11 @@ import {
   TuiLanguageSwitcherService,
 } from '@taiga-ui/i18n'
 import type { ErrorResponse } from '../../../../shared/api'
-import { ENGLISH } from './en'
-import SPANISH from './es'
+import { ENGLISH, type I18nKey } from '../../../../shared/i18n/en'
+import SPANISH from '../../../../shared/i18n/es'
 
 export type Language = 'en' | 'es'
-export type i18nKey = keyof typeof ENGLISH
-export type Dictionary = Record<(typeof ENGLISH)[i18nKey], string>
+export type i18nKey = I18nKey
 export type Params = Readonly<Record<string, string | number>>
 
 const TAIGA = { en: 'english', es: 'spanish' } as const

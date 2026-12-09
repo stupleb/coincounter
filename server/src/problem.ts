@@ -1,6 +1,6 @@
-import type { ENGLISH } from '../../web/src/app/i18n/en.ts'
+import type { I18nKey } from '../../shared/i18n/en.ts'
 
-export type Message = keyof typeof ENGLISH
+export type Message = I18nKey
 
 export class Problem extends Error {
   readonly status: number

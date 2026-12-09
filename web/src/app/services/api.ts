@@ -2,7 +2,10 @@ import { HttpClient } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
 import { firstValueFrom } from 'rxjs'
 import type {
+  ActivityPage,
   BalanceFields,
+  Channel,
+  ChannelFields,
   Coverage,
   Currency,
   DailyPrice,
@@ -13,6 +16,7 @@ import type {
   LndConnection,
   MoveFields,
   NewWallet,
+  NotificationsPage,
   Session,
   Settings,
   SettingsPage,
@@ -138,6 +142,29 @@ export class Api {
 
   saveSettings(settings: Settings) {
     return this.call('PUT', '/settings', settings)
+  }
+
+  activity(before?: number) {
+    return this.call<ActivityPage>(
+      'GET',
+      before ? `/activity?before=${before}` : '/activity',
+    )
+  }
+
+  seen(id: number) {
+    return this.call('POST', '/activity/seen', { id })
+  }
+
+  notifications() {
+    return this.call<NotificationsPage>('GET', '/notifications')
+  }
+
+  saveChannel<C extends Channel>(channel: C, fields: ChannelFields<C>) {
+    return this.call('PUT', `/notifications/${channel}`, fields)
+  }
+
+  removeChannel(channel: Channel) {
+    return this.call('DELETE', `/notifications/${channel}`)
   }
 
   private call<T = null>(method: string, path: string, body?: unknown) {

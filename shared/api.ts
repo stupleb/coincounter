@@ -19,6 +19,11 @@ export const CURRENCIES = [
 ] as const
 
 export const WATCH_SCRIPTS = ['wpkh', 'tr', 'sh-wpkh', 'pkh'] as const
+export const LANGUAGES = ['en', 'es'] as const
+// Where notifications can go, and which events each one can be sent.
+export const CHANNELS = ['email', 'ntfy', 'telegram'] as const
+export const NOTICES = ['chain', 'node', 'sync'] as const
+export const SMTP_SECURITY = ['tls', 'starttls', 'none'] as const
 export const GAP_LIMIT = 20
 
 export const MAX_SATS = 2_100_000_000_000_000
@@ -28,6 +33,10 @@ export const NOTE_LENGTH = 2000
 export type WalletType = (typeof WALLET_TYPES)[number]
 export type WatchScript = (typeof WATCH_SCRIPTS)[number]
 export type Currency = (typeof CURRENCIES)[number]
+export type Language = (typeof LANGUAGES)[number]
+export type Channel = (typeof CHANNELS)[number]
+export type Notice = (typeof NOTICES)[number]
+export type SmtpSecurity = (typeof SMTP_SECURITY)[number]
 
 export interface Session {
   readonly configured: boolean
@@ -40,6 +49,8 @@ export interface WalletFields {
   readonly notes: string
   readonly archived: boolean
   readonly excluded: boolean
+  // Whether its events are sent as notifications.
+  readonly notify: boolean
 }
 
 export interface Wallet extends WalletFields {
@@ -251,6 +262,112 @@ export interface ElectrumCheck {
 export interface ErrorResponse {
   readonly error: string
   readonly params?: Readonly<Record<string, string>>
+}
+
+// One thing that happened, for the stream and for notifications. Amounts are in sats.
+export type ActivityDetail =
+  | {
+      readonly kind: 'received' | 'sent'
+      readonly txid: string
+      readonly sats: number
+      readonly confirmed: boolean
+    }
+  | {
+      readonly kind: 'node'
+      readonly onchain: number
+      readonly lightningMsat: number
+      readonly onchainChange: number
+      readonly lightningMsatChange: number
+    }
+  | { readonly kind: 'sync-failed'; readonly problem: ErrorResponse }
+  | {
+      readonly kind:
+        | 'sync-restored'
+        | 'wallet-added'
+        | 'wallet-edited'
+        | 'wallet-deleted'
+        | 'wallet-watched'
+        | 'wallet-following'
+        | 'settings'
+        | 'lnd-saved'
+        | 'lnd-removed'
+    }
+  | {
+      readonly kind: 'balance-added' | 'balance-edited' | 'balance-deleted'
+      readonly day: string
+      readonly sats: number
+    }
+  | {
+      readonly kind: 'move-added' | 'move-edited' | 'move-deleted'
+      readonly to: string
+      readonly day: string
+      readonly sats: number
+    }
+  | { readonly kind: 'imported'; readonly entries: number }
+  | {
+      readonly kind: 'channel-saved' | 'channel-removed'
+      readonly channel: Channel
+    }
+
+export type Activity = ActivityDetail & {
+  readonly id: number
+  readonly at: string
+  // The wallet's name when it happened, and its id while it exists.
+  readonly wallet: string | null
+  readonly walletId: number | null
+}
+
+export interface ActivityPage {
+  // Newest first.
+  readonly activities: readonly Activity[]
+  // How many events that can be notifications came after the newest seen.
+  readonly unseen: number
+  readonly more: boolean
+}
+
+export interface Smtp {
+  readonly host: string
+  readonly port: number
+  readonly security: SmtpSecurity
+  readonly user: string
+  // Empty to keep the one saved.
+  readonly password: string
+  readonly from: string
+}
+
+// Each channel's settings. A secret left empty keeps the one saved.
+export interface ChannelConfigs {
+  // No mail server: the one set where CoinCounter runs.
+  readonly email: { readonly to: string; readonly smtp: Smtp | null }
+  readonly ntfy: {
+    readonly server: string
+    readonly topic: string
+    readonly token: string
+  }
+  readonly telegram: { readonly token: string; readonly chat: string }
+}
+
+export interface ChannelFields<C extends Channel = Channel> {
+  readonly config: ChannelConfigs[C]
+  readonly notices: readonly Notice[]
+  readonly language: Language
+}
+
+export interface ChannelPage<
+  C extends Channel = Channel,
+> extends ChannelFields<C> {
+  // Whether a secret is saved; the config's secrets are always empty here.
+  readonly secret: boolean
+  readonly sentAt: string | null
+  readonly error: ErrorResponse | null
+}
+
+export interface NotificationsPage {
+  readonly email: ChannelPage<'email'> | null
+  readonly ntfy: ChannelPage<'ntfy'> | null
+  readonly telegram: ChannelPage<'telegram'> | null
+  // The mail server set where CoinCounter runs, if any.
+  readonly smtp: { readonly host: string; readonly from: string } | null
 }
 
 // A problem with an import file; line is absent for one about the whole ledger.

@@ -41,10 +41,12 @@ import { Api } from '../../services/api'
 import { Display } from '../../services/display'
 import { escape } from '../../utils/html'
 import { IMPORT_DIALOG } from './import-dialog'
+import { Notifications } from './notifications'
 
 @Component({
   imports: [
     FormsModule,
+    Notifications,
     RouterLink,
     TuiButton,
     TuiButtonLoading,
@@ -364,6 +366,7 @@ import { IMPORT_DIALOG } from './import-dialog'
         <tui-loader />
       }
     </section>
+    <app-notifications />
     <section tuiCardLarge appearance="floating">
       <header tuiHeader="h6">
         <h2 tuiTitle>{{ 'This browser' | i18n }}</h2>

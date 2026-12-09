@@ -13,18 +13,20 @@
 
 One SQLite file, `coincounter.db` in `DATA_DIR`, with the password file beside it. `server/migrations/NNN-name.sql` run in order at startup, and `PRAGMA user_version` records the last one applied.
 
-| Table           | Holds                                                                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wallets`       | name, type, notes, the `archived` and `excluded` switches, a watch-only wallet's descriptor and gap limit, whether it follows the LND node, and sync state |
-| `balances`      | what a wallet held from a given day on                                                                                                                     |
-| `moves`         | transfers between two wallets, with their fee                                                                                                              |
-| `currencies`    | the fiat currencies on offer and which are tracked                                                                                                         |
-| `prices`        | the latest price of a bitcoin in each currency                                                                                                             |
-| `daily_prices`  | each currency's closing price for each UTC day, kept for good                                                                                              |
-| `settings`      | one row: whether fiat value is shown, and the Electrum server and LND node, each with its pinned certificate                                               |
-| `chain_txs`     | what each transaction did to a watch-only wallet, with its fee                                                                                             |
-| `node_balances` | what the LND node held at the end of each day: on-chain in sats, in channels in millisats                                                                  |
-| `sessions`      | signed-in browsers, by the SHA-256 of their token                                                                                                          |
+| Table           | Holds                                                                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wallets`       | name, type, notes, the `archived`, `excluded` and `notify` switches, a watch-only wallet's descriptor and gap limit, whether it follows the LND node, and sync state |
+| `balances`      | what a wallet held from a given day on                                                                                                                               |
+| `moves`         | transfers between two wallets, with their fee                                                                                                                        |
+| `currencies`    | the fiat currencies on offer and which are tracked                                                                                                                   |
+| `prices`        | the latest price of a bitcoin in each currency                                                                                                                       |
+| `daily_prices`  | each currency's closing price for each UTC day, kept for good                                                                                                        |
+| `settings`      | one row: whether fiat value is shown, and the Electrum server and LND node, each with its pinned certificate                                                         |
+| `chain_txs`     | what each transaction did to a watch-only wallet, with its fee                                                                                                       |
+| `node_balances` | what the LND node held at the end of each day: on-chain in sats, in channels in millisats                                                                            |
+| `sessions`      | signed-in browsers, by the SHA-256 of their token                                                                                                                    |
+| `events`        | what happened, newest 1000: the stream, and the outbox notifications are sent from                                                                                   |
+| `channels`      | where notifications go: email, ntfy or Telegram, each with the events it takes, its language and the newest event it has handled                                     |
 
 Amounts are whole sats in the database, the API and the ledger. The browser converts to BTC for display and input.
 
@@ -60,7 +62,7 @@ Archived wallets still count in the total; excluded ones never do.
 
 A wallet can be watched from a public key instead of kept by hand. `server/src/watch.ts` reads an xpub, ypub or zpub (or the tpub, upub and vpub of test networks) or a single-key descriptor (`pkh`, `sh(wpkh)`, `wpkh`, `tr`), refuses private keys, and stores a descriptor over both chains, `/<0;1>/*`. A bare xpub or tpub leaves the address type to the user.
 
-`Watcher` (`server/src/chain.ts`) syncs every watch-only wallet with the user's own Electrum server: at startup, on each new block (it checks the tip every minute), every ten minutes, after a wallet is added or changed, and on Sync now. For each chain it asks for the history of each address until the gap limit of addresses in a row are unused, fetches each new transaction and the outputs it spends, and stores the change to the wallet and, when every input was the wallet's, the fee. A confirmed transaction takes its block's UTC day; an unconfirmed one counts as pending, outside the ledger. A sync replaces a wallet's rows, so a reorganised block corrects itself. A key for one network on a server of another is refused.
+`Watcher` (`server/src/chain.ts`) syncs every watch-only wallet with the user's own Electrum server: at startup, every minute while a server is set, after a wallet is added or changed, and on Sync now. For each chain it asks for the history of each address until the gap limit of addresses in a row are unused, fetches each new transaction and the outputs it spends, and stores the change to the wallet and, when every input was the wallet's, the fee. A confirmed transaction takes its block's UTC day; an unconfirmed one counts as pending, outside the ledger. A sync that finds any difference replaces the wallet's rows, so a reorganised block corrects itself; one that finds none writes only the sync time. A key for one network on a server of another is refused.
 
 `server/src/electrum.ts` speaks the Electrum protocol, JSON-RPC a line at a time, over TCP or TLS. TLS certificates are trusted on first use: Check and save in Settings pins the certificate's SHA-256 fingerprint, and a later mismatch stops syncing until the user checks again. `ELECTRUM_SERVER` (host:port, plain TCP), when set where CoinCounter runs, takes the place of the server in Settings, which then shows it read-only; the StartOS package sets it to Fulcrum or electrs on the same server.
 
@@ -74,6 +76,12 @@ Each reading replaces the wallet's row for that UTC day, and a day that ends whe
 
 Each request opens its own TLS connection and sends the macaroon only once the node's certificate checks out: it must chain to the TLS certificate entered with the node, whatever its host name, or, with none entered, come from a public authority for the node's host. Nothing is trusted on first use, and a macaroon is taken only when its identifier grants nothing but reading. `LND_REST_SERVER` with `LND_MACAROON_FILE` and `LND_TLS_CERT_FILE`, when set where CoinCounter runs, takes the place of the node in Settings: both files are read on every use, and the certificate file stands in for the one entered in Settings. That is LND's own self-signed `tls.cert`, or on StartOS the file the LND package exports, which carries the server's root CA, the CA that StartOS's proxy on LND's REST port also uses. The StartOS package sets them to LND on the same server.
 
+## Activity and notifications
+
+`server/src/activity.ts` logs what happened to `events`: a watch-only wallet receiving or sending (once when first seen unconfirmed, again when confirmed), a change in the LND node's on-chain or Lightning balance of at least a sat, a wallet whose sync has failed for 10 minutes and its recovery, and the user's own changes to wallets, balances, moves, imports and settings. A wallet's first sync, after it is added, starts following the node or changes its key or gap limit, logs nothing. Each event keeps the wallet's name as it was. `shared/activity.ts` words an event, for the bell in the browser and for the messages the server sends, from the same i18n dictionaries.
+
+`Notifier` (`server/src/notify.ts`) checks every 10 seconds, and right after a sync that changed something, for events past each channel's last handled one that the channel takes: receipts and spends, node changes, sync problems. It skips a silenced wallet's, and any over a day old, and sends the rest in order, by SMTP through nodemailer, by a POST to the ntfy topic, or by the Telegram Bot API. A failed send stops that channel, records the error on it, and is retried after 30 seconds, doubling to an hour. Check and save sends a test message and keeps the channel only if it went, starting it at the newest event. Email uses the mail server `SMTP_HOST` sets, which Settings then show read-only, or else the one entered with it.
+
 ## Sign-in
 
 One password, set with `npm run password` (which reads a piped password too) and kept as its scrypt hash in `DATA_DIR/password`, mode 600. Setting it ends every session. Signing in sets the `coincounter_session` cookie (HttpOnly, SameSite=Strict, 30 days) holding a random token, marked Secure when the request came over https, directly or as `X-Forwarded-Proto` says. Five wrong passwords in 15 minutes lock sign-in, and the server refuses any write whose `Origin` names another host.
@@ -85,6 +93,8 @@ JSON under `/api`. Every error is `{ error, params? }`, where `error` is an Engl
 `GET /api/export.csv` downloads every wallet's history as RFC 4180 CSV: one row per entry, oldest first within each wallet, with a move on both of its wallets' rows. Amounts are BTC with 8 decimals, text that a spreadsheet would read as a formula starts with an apostrophe, and the last column, `added`, is when the entry was added.
 
 `POST /api/import` reads that format (`text/csv`, up to 5 MB) and returns what it would add, or each problem with its line; `?apply` writes it. Only `date`, `wallet` and `amount` are required, in any column order; the file may be separated by commas or semicolons, and amounts may use a decimal comma. An import only adds: wallets match by name, ignoring case, and a new name becomes a wallet; the two rows of an exported move become one move; and entries already in CoinCounter are skipped, so the same file twice adds nothing. Each entry keeps its `added` time, which keeps same-day entries in order. A file with any problem, or one that would take a wallet below zero, writes nothing. The rules both this and the JSON endpoints apply live in `server/src/rules.ts`.
+
+`GET /api/activity` gives the newest 50 events, or those before `?before=<id>`, and how many receipts, spends, node changes and sync problems came after the one `POST /api/activity/seen` last marked. `GET /api/notifications` gives each channel's settings without its secret, `PUT /api/notifications/<channel>` checks and saves one, and `DELETE` removes it.
 
 `POST /api/watch/preview` reads a key and returns its first receive address. `PUT /api/wallets/:id/watch` starts watching a wallet kept by hand, refused if it has moves and replacing its balances, or changes a watched one's key or gap limit; `POST /api/wallets/:id/sync` syncs it now. `POST /api/electrum/check` connects to a server and returns its software, height, network and certificate fingerprint.
 

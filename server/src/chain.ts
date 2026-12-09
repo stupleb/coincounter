@@ -2,6 +2,7 @@ import { hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import type { ElectrumSettings, ErrorResponse } from '../../shared/api.ts'
 import { toDay } from '../../shared/days.ts'
+import { log, synced } from './activity.ts'
 import type { Db } from './db.ts'
 import { Electrum, serverAt, type Server } from './electrum.ts'
 import { fail, Problem } from './problem.ts'
@@ -16,7 +17,6 @@ export interface ChainTx {
 }
 
 const MINUTE = 60_000
-const FULL_SYNC = 10 * MINUTE
 const COINBASE = '0'.repeat(64)
 
 const READ = {
@@ -156,6 +156,7 @@ interface WatchRow {
   readonly id: number
   readonly watch: string
   readonly gap: number
+  readonly synced_at: string | null
 }
 
 // Keeps watch-only wallets level with the user's own Electrum server.
@@ -165,8 +166,6 @@ export class Watcher {
   private readonly db: Db
   private readonly changed: () => void
   private running: Promise<void> | null = null
-  private tip = -1
-  private full = 0
 
   constructor(
     db: Db,
@@ -178,9 +177,14 @@ export class Watcher {
     this.fixed = fixed
   }
 
+  // Syncs every watch-only wallet now and every minute, while a server is set.
   start(every = MINUTE) {
-    void this.check()
-    setInterval(() => void this.check(), every)
+    const tick = () => {
+      if (this.server() && !this.running) void this.sync()
+    }
+
+    tick()
+    setInterval(tick, every)
   }
 
   // Syncs one wallet, or every watch-only wallet; waits for a sync already running.
@@ -212,30 +216,9 @@ export class Watcher {
   private watched(id?: number) {
     return this.db
       .prepare(
-        'SELECT id, watch, gap FROM wallets WHERE watch IS NOT NULL AND (? IS NULL OR id = ?)',
+        'SELECT id, watch, gap, synced_at FROM wallets WHERE watch IS NOT NULL AND (? IS NULL OR id = ?)',
       )
       .all(id ?? null, id ?? null) as WatchRow[]
-  }
-
-  // A new block, or ten minutes since the last full sync, starts one.
-  private async check() {
-    const server = this.server()
-
-    if (!server || !this.watched().length || this.running) return
-
-    try {
-      const client = await Electrum.open(server)
-      const { height } = await client
-        .request<{ height: number }>('blockchain.headers.subscribe')
-        .finally(() => client.close())
-
-      if (height !== this.tip || Date.now() - this.full > FULL_SYNC) {
-        this.tip = height
-        await this.sync()
-      }
-    } catch (error) {
-      this.fail(this.watched(), error)
-    }
   }
 
   private async run(id?: number) {
@@ -275,7 +258,6 @@ export class Watcher {
         }
       }
 
-      if (id === undefined) this.full = Date.now()
       if (changes) this.changed()
     } finally {
       client.close()
@@ -308,19 +290,37 @@ export class Watcher {
     )
 
     this.db.transaction(() => {
-      this.db
-        .prepare('DELETE FROM chain_txs WHERE wallet_id = ?')
-        .run(wallet.id)
+      if (before !== after) {
+        this.db
+          .prepare('DELETE FROM chain_txs WHERE wallet_id = ?')
+          .run(wallet.id)
 
-      for (const tx of txs) {
-        insert.run(wallet.id, tx.txid, tx.height, tx.day, tx.change, tx.fee)
+        for (const tx of txs) {
+          insert.run(wallet.id, tx.txid, tx.height, tx.day, tx.change, tx.fee)
+
+          const was = known.get(tx.txid)
+
+          // A wallet's first sync, after it is added or its key or gap limit changes, reports nothing.
+          if (
+            wallet.synced_at &&
+            tx.change &&
+            (!was || (was.height === 0 && tx.height > 0))
+          ) {
+            log(
+              this.db,
+              {
+                kind: tx.change > 0 ? 'received' : 'sent',
+                txid: tx.txid,
+                sats: Math.abs(tx.change),
+                confirmed: tx.height > 0,
+              },
+              wallet.id,
+            )
+          }
+        }
       }
 
-      this.db
-        .prepare(
-          "UPDATE wallets SET synced_at = strftime('%Y-%m-%dT%H:%M:%fZ'), sync_error = NULL WHERE id = ?",
-        )
-        .run(wallet.id)
+      synced(this.db, wallet.id, null)
     })()
 
     return before !== after
@@ -334,11 +334,7 @@ export class Watcher {
 
     if (!(error instanceof Problem)) console.error('watch-only sync:', error)
 
-    for (const { id } of wallets) {
-      this.db
-        .prepare('UPDATE wallets SET sync_error = ? WHERE id = ?')
-        .run(JSON.stringify(problem), id)
-    }
+    for (const { id } of wallets) synced(this.db, id, problem)
   }
 }
 

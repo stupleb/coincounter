@@ -120,6 +120,7 @@ test('fills back to the earliest entry, deriving the days no exchange traded', a
     notes: '',
     archived: false,
     excluded: false,
+    notify: true,
     balance: { day: '2026-12-03', sats: 1, note: '' },
   })
 
