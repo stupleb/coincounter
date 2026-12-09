@@ -66,6 +66,7 @@ test('with fiat off, nothing is asked and no price is shown', async () => {
   store.saveSettings({
     fiat: true,
     msat: false,
+    idleMinutes: 0,
     currencies: ['EUR'],
     electrum: { address: '', tls: true, fingerprint: '' },
   })
@@ -79,6 +80,7 @@ test('with fiat off, nothing is asked and no price is shown', async () => {
   store.saveSettings({
     fiat: false,
     msat: false,
+    idleMinutes: 0,
     currencies: ['EUR'],
     electrum: { address: '', tls: true, fingerprint: '' },
   })

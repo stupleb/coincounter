@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, mock, test } from 'node:test'
+import { activities, FAILING_FOR } from '../src/activity.ts'
 import { ledgerCsv } from '../src/csv.ts'
 import { open } from '../src/db.ts'
 import {
@@ -299,6 +300,7 @@ const wallet = (name: string) => ({
   notes: '',
   archived: false,
   excluded: false,
+  notify: true,
   balance: null,
   watch: null,
   node: false,
@@ -461,4 +463,81 @@ test('an answer that is not an object, or never ends', async () => {
     call({ ...node, ca: pem }, '/v1/trickle', 300),
     /could not reach/,
   )
+})
+
+test('a change in the node is logged after its first reading; a long failure once, and its end', async () => {
+  const db = open(':memory:')
+  const store = new Store(db)
+  const nodes = new NodeWatcher(db, () => {}, files)
+  const broken = new NodeWatcher(db, () => {}, {
+    ...files,
+    macaroon: join(dir, 'missing.macaroon'),
+  })
+  const id = store.addWallet({ ...wallet('Node'), node: true })
+  const logged = () =>
+    activities(db, null)
+      .activities.filter(({ kind }) => kind !== 'wallet-added')
+      .toReversed()
+
+  try {
+    mock.timers.enable({ apis: ['Date'] })
+    at('2026-12-05')
+    reading = { onchain: 1000, lightning: 500 }
+    await nodes.sync()
+    await nodes.sync()
+    assert.deepEqual(logged(), [])
+
+    reading = { onchain: 800, lightning: 690 }
+    await nodes.sync()
+    assert.deepEqual(
+      logged().map(({ kind, wallet, walletId, ...detail }) => ({
+        kind,
+        wallet,
+        walletId,
+        ...('onchain' in detail && {
+          onchainChange: detail.onchainChange,
+          lightningMsatChange: detail.lightningMsatChange,
+        }),
+      })),
+      [
+        {
+          kind: 'node',
+          wallet: 'Node',
+          walletId: id,
+          onchainChange: -200,
+          lightningMsatChange: 190_000,
+        },
+      ],
+    )
+
+    await broken.sync()
+    mock.timers.setTime(Date.now() + FAILING_FOR - 1000)
+    await broken.sync()
+    assert.equal(logged().length, 1)
+
+    mock.timers.setTime(Date.now() + 2000)
+    await broken.sync()
+    await broken.sync()
+    assert.deepEqual(
+      logged()
+        .slice(1)
+        .map(activity => activity.kind),
+      ['sync-failed'],
+    )
+    assert.match(
+      JSON.stringify(logged()[1]),
+      /could not read the macaroon or TLS certificate/,
+    )
+
+    await nodes.sync()
+    await nodes.sync()
+    assert.deepEqual(
+      logged()
+        .slice(1)
+        .map(activity => activity.kind),
+      ['sync-failed', 'sync-restored'],
+    )
+  } finally {
+    mock.timers.reset()
+  }
 })

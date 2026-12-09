@@ -120,6 +120,7 @@ test('fills back to the earliest entry, deriving the days no exchange traded', a
     notes: '',
     archived: false,
     excluded: false,
+    notify: true,
     balance: { day: '2026-12-03', sats: 1, note: '' },
   })
 
@@ -199,6 +200,7 @@ test('with fiat off, nothing is asked', async () => {
   new Store(db).saveSettings({
     fiat: false,
     msat: false,
+    idleMinutes: 0,
     currencies: ['USD'],
     electrum: { address: '', tls: true, fingerprint: '' },
   })

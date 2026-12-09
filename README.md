@@ -1,6 +1,6 @@
 # CoinCounter
 
-Records how much bitcoin sits in each of your wallets and adds it up: balances entered by date, moves between wallets with their fees, every wallet's history, its value in the fiat currencies you track, charts of the total and each wallet over time in bitcoin or fiat, a daily price record of its own that Settings can show, CSV export and import, watch-only wallets synced from your own Electrum server, and a wallet that follows the on-chain and Lightning balances of your own LND node.
+Records how much bitcoin sits in each of your wallets and adds it up: balances entered by date, moves between wallets with their fees, every wallet's history, its value in the fiat currencies you track, charts of the total and each wallet over time in bitcoin or fiat, a daily price record of its own that Settings can show, CSV export and import, watch-only wallets synced from your own Electrum server, a wallet that follows the on-chain and Lightning balances of your own LND node, a stream of what happened, optional sign-out after inactivity, and notifications by email, ntfy or Telegram when a watch-only wallet receives or sends, the node's balance changes or a wallet stops syncing.
 
 A single-user web app: an Angular + Taiga UI front end on a Node API with a SQLite database. Planned: multisig watch-only wallets. It also runs as a StartOS service: [stupleb/coincounter-startos](https://github.com/stupleb/coincounter-startos).
 
@@ -24,6 +24,12 @@ Then open port 4311 in a browser. The session cookie is marked Secure only when 
 | `LND_REST_SERVER`   | none                           | an LND node's REST interface, as host:port, used in place of the one in Settings      |
 | `LND_MACAROON_FILE` | none                           | with `LND_REST_SERVER`, the path of its `readonly.macaroon`                           |
 | `LND_TLS_CERT_FILE` | none                           | with `LND_REST_SERVER`, the path of its `tls.cert`                                    |
+| `SMTP_HOST`         | none                           | the mail server email notifications use, in place of one entered in Settings          |
+| `SMTP_PORT`         | none                           | with `SMTP_HOST`, its port                                                            |
+| `SMTP_SECURITY`     | `starttls`                     | with `SMTP_HOST`: `tls`, `starttls` or `none`                                         |
+| `SMTP_USER`         | none                           | with `SMTP_HOST`, the user name to sign in with, if any                               |
+| `SMTP_PASSWORD`     | none                           | with `SMTP_USER`, its password                                                        |
+| `SMTP_FROM`         | none                           | with `SMTP_HOST`, the sender's address                                                |
 
 ## Develop
 

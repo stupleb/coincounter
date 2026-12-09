@@ -201,10 +201,10 @@ import { SCRIPTS } from '../utils/watch-scripts'
         <input type="checkbox" tuiSwitch formControlName="excluded" />
         {{ 'Leave out of the total' | i18n }}
       </label>
-      @if (wallet) {
+      @if (watched() || node()) {
         <label tuiLabel>
-          <input type="checkbox" tuiSwitch formControlName="archived" />
-          {{ 'Archived' | i18n }}
+          <input type="checkbox" tuiSwitch formControlName="notify" />
+          {{ 'Send notifications about this wallet' | i18n }}
         </label>
       }
       @if (error()) {
@@ -260,6 +260,7 @@ export class WalletDialog {
     notes: [this.wallet?.notes ?? '', Validators.maxLength(NOTE_LENGTH)],
     excluded: [this.wallet?.excluded ?? false],
     archived: [this.wallet?.archived ?? false],
+    notify: [this.wallet?.notify ?? true],
     sats: [null as number | null],
     day: [this.today],
     watched: [!!this.wallet?.watch],

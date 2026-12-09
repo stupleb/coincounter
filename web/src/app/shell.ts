@@ -3,12 +3,14 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { TuiButton, TuiIcon } from '@taiga-ui/core'
 import { TuiTabs } from '@taiga-ui/kit'
 import { TuiNavigation } from '@taiga-ui/layout'
+import { ActivityBell } from './components/activity'
 import { i18nPipe } from './i18n/i18n'
 import { Display } from './services/display'
 import { Session } from './services/session'
 
 @Component({
   imports: [
+    ActivityBell,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -32,6 +34,7 @@ import { Session } from './services/session'
           {{ 'Settings' | i18n }}
         </a>
       </tui-tabs>
+      <app-activity />
       <button
         tuiIconButton
         appearance="flat-grayscale"
@@ -63,7 +66,7 @@ import { Session } from './services/session'
       flex: 1;
     }
 
-    :host-context(tui-root._mobile) [tuiNavigationLogo] b {
+    :host-context(tui-root._mobile) [tuiNavigationLogo] {
       display: none;
     }
 

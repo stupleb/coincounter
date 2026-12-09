@@ -12,6 +12,7 @@ const wallet = (name: string, type = 'hardware' as const) => ({
   notes: '',
   archived: false,
   excluded: false,
+  notify: true,
   balance: null,
   watch: null,
   node: false,

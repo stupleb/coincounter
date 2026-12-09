@@ -12,6 +12,7 @@ import { open } from '../src/db.ts'
 import { Watcher } from '../src/chain.ts'
 import { PriceHistory } from '../src/history.ts'
 import { NodeWatcher } from '../src/lnd.ts'
+import { Notifier } from '../src/notify.ts'
 import { PriceFeed } from '../src/prices.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
@@ -25,6 +26,7 @@ const serve = (watcher: Watcher) =>
     new PriceHistory(db, [], async () => new Map()),
     watcher,
     new NodeWatcher(db),
+    new Notifier(db),
     null,
   ).listen(0, '127.0.0.1')
 const http = serve(new Watcher(db))
@@ -74,6 +76,7 @@ test('signing in', async () => {
   assert.deepEqual((await call('GET', '/session')).body, {
     configured: false,
     authenticated: false,
+    idleMinutes: 0,
   })
   assert.equal((await call('POST', '/login', { password: 'x' })).status, 503)
 
@@ -189,6 +192,31 @@ test('wallets, moves and the total', async () => {
     ((await call('GET', '/summary')).body as Summary).total,
     39_998_000,
   )
+})
+
+test('a wallet with history is deleted only once archived', async () => {
+  const { id } = (await call('POST', '/wallets', wallet('Old phone', 5000)))
+    .body as { id: number }
+  const refused = await call('DELETE', `/wallets/${id}`)
+
+  assert.equal(refused.status, 409)
+  assert.deepEqual(refused.body, {
+    error:
+      'Archive {wallet} first. Deleting it removes its history from every past total.',
+    params: { wallet: 'Old phone' },
+  })
+
+  await call('PUT', `/wallets/${id}`, {
+    ...wallet('Old phone', 0),
+    archived: true,
+  })
+  assert.equal((await call('DELETE', `/wallets/${id}`)).status, 204)
+
+  const empty = (
+    await call('POST', '/wallets', { ...wallet('Mistake', 0), balance: null })
+  ).body as { id: number }
+
+  assert.equal((await call('DELETE', `/wallets/${empty.id}`)).status, 204)
 })
 
 test('refusals', async () => {

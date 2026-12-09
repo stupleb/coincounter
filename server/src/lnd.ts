@@ -11,6 +11,7 @@ import {
   type LndSettings,
 } from '../../shared/api.ts'
 import { toDay } from '../../shared/days.ts'
+import { log, synced } from './activity.ts'
 import type { Db } from './db.ts'
 import { hostPort, jsonObject } from './electrum.ts'
 import { fail, Problem } from './problem.ts'
@@ -343,6 +344,7 @@ const MACAROON = /^(?:[0-9a-f]{2})+$/i
 
 interface WalletRow {
   readonly id: number
+  readonly synced_at: string | null
 }
 
 interface Reading {
@@ -419,6 +421,7 @@ export class NodeWatcher {
     this.db
       .prepare('UPDATE settings SET lnd = ?, lnd_macaroon = ?, lnd_cert = ?')
       .run(connection.address, node.macaroon, node.ca ?? '')
+    log(this.db, { kind: 'lnd-saved' })
 
     return check
   }
@@ -429,6 +432,7 @@ export class NodeWatcher {
     this.db
       .prepare("UPDATE settings SET lnd = '', lnd_macaroon = '', lnd_cert = ''")
       .run()
+    log(this.db, { kind: 'lnd-removed' })
   }
 
   private async ask(node: Node): Promise<LndCheck> {
@@ -496,7 +500,7 @@ export class NodeWatcher {
   private async run(id?: number) {
     const wallet = this.db
       .prepare(
-        "SELECT id FROM wallets WHERE node = 'lnd' AND (? IS NULL OR id = ?)",
+        "SELECT id, synced_at FROM wallets WHERE node = 'lnd' AND (? IS NULL OR id = ?)",
       )
       .get(id ?? null, id ?? null) as WalletRow | undefined
 
@@ -508,7 +512,7 @@ export class NodeWatcher {
         call<T>(node, path),
       )
 
-      if (this.record(wallet.id, onchain, lightningMsat)) this.changed()
+      if (this.record(wallet, onchain, lightningMsat)) this.changed()
     } catch (error) {
       const problem: ErrorResponse =
         error instanceof Problem
@@ -517,14 +521,16 @@ export class NodeWatcher {
 
       if (!(error instanceof Problem)) console.error('LND sync:', error)
 
-      this.db
-        .prepare('UPDATE wallets SET sync_error = ? WHERE id = ?')
-        .run(JSON.stringify(problem), wallet.id)
+      synced(this.db, wallet.id, problem)
     }
   }
 
   // Keeps today's reading unless it matches the day before, and says whether the history changed.
-  private record(wallet: number, onchain: number, lightningMsat: number) {
+  private record(
+    { id: wallet, synced_at }: WalletRow,
+    onchain: number,
+    lightningMsat: number,
+  ) {
     const day = toDay(Date.now())
 
     return this.db.transaction(() => {
@@ -540,6 +546,28 @@ export class NodeWatcher {
         .get(wallet, day) as Reading | undefined
       const same =
         before?.onchain === onchain && before.lightning_msat === lightningMsat
+      const last = today ?? before
+      const sats = (msat: number) => Math.floor(msat / 1000)
+
+      // The first reading after the wallet starts following the node reports nothing.
+      if (
+        synced_at &&
+        last &&
+        (last.onchain !== onchain ||
+          sats(last.lightning_msat) !== sats(lightningMsat))
+      ) {
+        log(
+          this.db,
+          {
+            kind: 'node',
+            onchain,
+            lightningMsat,
+            onchainChange: onchain - last.onchain,
+            lightningMsatChange: lightningMsat - last.lightning_msat,
+          },
+          wallet,
+        )
+      }
 
       if (same) {
         this.db
@@ -554,11 +582,7 @@ export class NodeWatcher {
           .run(wallet, day, onchain, lightningMsat)
       }
 
-      this.db
-        .prepare(
-          "UPDATE wallets SET synced_at = strftime('%Y-%m-%dT%H:%M:%fZ'), sync_error = NULL WHERE id = ?",
-        )
-        .run(wallet)
+      synced(this.db, wallet, null)
 
       return same
         ? !!today

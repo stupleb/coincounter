@@ -11,6 +11,7 @@ import type { Watcher } from './chain.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
 import type { NodeWatcher } from './lnd.ts'
+import type { Notifier } from './notify.ts'
 import type { PriceFeed } from './prices.ts'
 import { fail, Problem } from './problem.ts'
 
@@ -35,6 +36,7 @@ export function server(
   history: PriceHistory,
   watcher: Watcher,
   nodes: NodeWatcher,
+  notifier: Notifier,
   browser: string | null,
 ) {
   const app = express()
@@ -70,7 +72,7 @@ export function server(
       response.set('cache-control', 'no-store')
       next()
     },
-    api(db, password, feed, history, watcher, nodes),
+    api(db, password, feed, history, watcher, nodes, notifier),
   )
 
   if (browser) {

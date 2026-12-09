@@ -22,7 +22,10 @@ import {
 } from '@taiga-ui/core'
 import {
   TuiButtonLoading,
+  TuiChevron,
+  TuiDataListWrapper,
   TuiSegmented,
+  TuiSelect,
   TuiSwitch,
   TuiTextarea,
   TuiTooltip,
@@ -39,12 +42,16 @@ import { I18n, i18nPipe } from '../../i18n/i18n'
 import { Actions } from '../../services/actions'
 import { Api } from '../../services/api'
 import { Display } from '../../services/display'
+import { Session } from '../../services/session'
 import { escape } from '../../utils/html'
+import { IDLE_MINUTES, idleTime } from '../../utils/idle'
 import { IMPORT_DIALOG } from './import-dialog'
+import { Notifications } from './notifications'
 
 @Component({
   imports: [
     FormsModule,
+    Notifications,
     RouterLink,
     TuiButton,
     TuiButtonLoading,
@@ -54,11 +61,14 @@ import { IMPORT_DIALOG } from './import-dialog'
     TuiForm,
     TuiHeader,
     TuiIcon,
+    TuiChevron,
+    TuiDataListWrapper,
     TuiInput,
     TuiLabel,
     TuiLoader,
     TuiNotification,
     TuiSegmented,
+    TuiSelect,
     TuiSwitch,
     TuiTextarea,
     TuiTitle,
@@ -364,6 +374,37 @@ import { IMPORT_DIALOG } from './import-dialog'
         <tui-loader />
       }
     </section>
+    <app-notifications />
+    <section tuiCardLarge appearance="floating" tuiForm="m">
+      <header tuiHeader="h6">
+        <hgroup tuiTitle>
+          <h2>{{ 'Sign-in' | i18n }}</h2>
+          <p tuiSubtitle>
+            {{
+              'Every browser signed in to CoinCounter follows this. Activity in one tab keeps the others in the same browser signed in.'
+                | i18n
+            }}
+          </p>
+        </hgroup>
+      </header>
+      @if (settings.value(); as settings) {
+        <tui-textfield
+          tuiChevron
+          [stringify]="idleTime"
+          [tuiTextfieldCleaner]="false"
+        >
+          <label tuiLabel>{{ 'Sign out after inactivity' | i18n }}</label>
+          <input
+            tuiSelect
+            [ngModel]="settings.idleMinutes"
+            (ngModelChange)="save({ ...settings, idleMinutes: $event })"
+          />
+          <tui-data-list-wrapper *tuiDropdown [items]="idleChoices" />
+        </tui-textfield>
+      } @else {
+        <tui-loader />
+      }
+    </section>
     <section tuiCardLarge appearance="floating">
       <header tuiHeader="h6">
         <h2 tuiTitle>{{ 'This browser' | i18n }}</h2>
@@ -473,10 +514,14 @@ export default class SettingsView {
   private readonly actions = inject(Actions)
   private readonly dialogs = inject(TuiDialogService)
   private readonly notifications = inject(TuiNotificationService)
+  private readonly session = inject(Session)
 
   protected readonly i18n = inject(I18n)
   protected readonly display = inject(Display)
   protected readonly currencies = CURRENCIES
+  protected readonly idleChoices = IDLE_MINUTES
+  protected readonly idleTime = (minutes: number) =>
+    idleTime(this.i18n, minutes)
   protected readonly settings = resource({ loader: () => this.api.settings() })
   protected readonly address = linkedSignal(() =>
     this.settings.hasValue() ? this.settings.value().electrum.address : '',
@@ -606,7 +651,12 @@ export default class SettingsView {
   protected async save(settings: SettingsPage) {
     this.settings.set(settings)
 
-    if (!(await this.actions.run(() => this.api.saveSettings(settings)))) {
+    if (await this.actions.run(() => this.api.saveSettings(settings))) {
+      this.session.state.update(state => ({
+        ...state,
+        idleMinutes: settings.idleMinutes,
+      }))
+    } else {
       this.settings.reload()
     }
   }
