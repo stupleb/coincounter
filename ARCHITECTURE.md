@@ -60,7 +60,7 @@ Archived wallets still count in the total and keep syncing, but a move can't go 
 
 ## Watch-only wallets
 
-A wallet can be watched from a public key instead of kept by hand. `server/src/watch.ts` reads an xpub, ypub or zpub (or the tpub, upub and vpub of test networks) or a single-key descriptor (`pkh`, `sh(wpkh)`, `wpkh`, `tr`), refuses private keys, and stores a descriptor over both chains, `/<0;1>/*`. A bare xpub or tpub leaves the address type to the user.
+A wallet can be watched from a public key instead of kept by hand. `server/src/watch.ts` reads an xpub, ypub or zpub (or the tpub, upub and vpub of test networks) or a single-key descriptor (`pkh`, `sh(wpkh)`, `wpkh`, `tr`), alone or as the receiving and change pair many wallets export. It checks a descriptor's BIP 380 checksum when there is one, refuses private keys, and stores a descriptor over both chains, `/<0;1>/*`. A bare xpub or tpub leaves the address type to the user.
 
 `Watcher` (`server/src/chain.ts`) syncs every watch-only wallet with the user's own Electrum server: at startup, every minute while a server is set, after a wallet is added or changed, and on Sync now. For each chain it asks for the history of each address until the gap limit of addresses in a row are unused, fetches each new transaction and the outputs it spends, and stores the change to the wallet and, when every input was the wallet's, the fee. A confirmed transaction takes its block's UTC day; an unconfirmed one counts as pending, outside the ledger. A sync that finds any difference replaces the wallet's rows, so a reorganised block corrects itself; one that finds none writes only the sync time. A key for one network on a server of another is refused.
 

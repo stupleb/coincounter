@@ -169,8 +169,8 @@ export const ENGLISH = {
   'Connected to {software} at block {height}.': 170,
   'This server follows a test network.': 171,
   'Trusted certificate: {fingerprint}': 172,
-  'Watch-only, from a public key': 173,
-  'Public key or descriptor': 174,
+  'Watch-only, from a descriptor or public key': 173,
+  'Descriptor or public key': 174,
   'Leave empty to keep the current key.': 175,
   'First address: {address}': 176,
   'Check that your wallet app shows the same first receive address.': 177,
@@ -180,7 +180,7 @@ export const ENGLISH = {
   'Nested SegWit (3…)': 181,
   'Legacy (1…)': 182,
   'Gap limit': 183,
-  'Enter a public key or descriptor.': 184,
+  'Enter a descriptor or public key.': 184,
   'Watch {wallet} from the chain?': 185,
   'Its balances are replaced by its history from the chain.': 186,
   'Watch it': 187,
@@ -193,7 +193,7 @@ export const ENGLISH = {
   'Sent': 194,
   'Its transactions appear here once they confirm.': 195,
   'watch-only': 196,
-  'The extended public key or output descriptor from your wallet app, usually in its account or export settings. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.': 197,
+  'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.': 197,
   'How many unused addresses in a row CoinCounter checks before it stops looking. 20 suits most wallets; raise it if payments are missing, such as after handing out many addresses that were never paid.': 198,
   'Set where CoinCounter is installed. On StartOS, change it with the Select Electrum Server action.': 199,
   'Check connection': 200,
@@ -314,6 +314,8 @@ export const ENGLISH = {
   '1 hour': 318,
   '{count} hours': 319,
   '1 day': 320,
+  'The checksum of that descriptor does not match. Copy it again from your wallet app.': 321,
+  'Paste one descriptor, or the receiving and change descriptors of one wallet.': 322,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH
