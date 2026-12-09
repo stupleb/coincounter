@@ -243,6 +243,18 @@ test('refusals', async () => {
     400,
   )
   assert.equal((await call('GET', '/wallets/999')).status, 404)
+
+  const settings = (await call('GET', '/settings')).body
+
+  assert.equal(
+    (
+      await call('PUT', '/settings', {
+        ...settings,
+        electrum: { address: 'fulcrum.local:50002', tls: true, fingerprint: '' },
+      })
+    ).status,
+    400,
+  )
 })
 
 test('exporting every wallet as CSV', async () => {
@@ -404,11 +416,18 @@ test('each reply names the build of the app the server serves', async () => {
   }
 })
 
-test('five wrong passwords lock sign-in', async () => {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await call('POST', '/login', { password: 'wrong' })
-  }
+test('five wrong passwords lock sign-in, sent at once or not', async () => {
+  const statuses = await Promise.all(
+    Array.from(
+      { length: 8 },
+      async () => (await call('POST', '/login', { password: 'wrong' })).status,
+    ),
+  )
 
+  assert.deepEqual(
+    statuses.toSorted(),
+    [401, 401, 401, 401, 401, 429, 429, 429],
+  )
   assert.equal(
     (await call('POST', '/login', { password: 'correct horse' })).status,
     429,

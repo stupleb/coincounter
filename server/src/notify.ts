@@ -370,16 +370,18 @@ const secretOf = (kind: Channel, config: ChannelConfigs[Channel]) =>
     ? ((config as ChannelConfigs['email']).smtp?.password ?? '')
     : (config as ChannelConfigs['ntfy' | 'telegram']).token
 
-// Where a channel's secret is sent: the ntfy server, or the mail server and user.
-const destination = (kind: Channel, config: ChannelConfigs[Channel]) =>
-  kind === 'email'
-    ? JSON.stringify([
-        (config as ChannelConfigs['email']).smtp?.host,
-        (config as ChannelConfigs['email']).smtp?.user,
-      ])
-    : kind === 'ntfy'
-      ? (config as ChannelConfigs['ntfy']).server.replace(/\/+$/, '')
-      : ''
+// Where a channel's secret is sent, and how: the ntfy server, or the mail server, its port and security, and the user.
+const destination = (kind: Channel, config: ChannelConfigs[Channel]) => {
+  if (kind === 'ntfy') {
+    return (config as ChannelConfigs['ntfy']).server.replace(/\/+$/, '')
+  }
+
+  const smtp = kind === 'email' ? (config as ChannelConfigs['email']).smtp : null
+
+  return smtp
+    ? JSON.stringify([smtp.host, smtp.port, smtp.security, smtp.user])
+    : ''
+}
 
 // The config with its secret replaced: by `secret`, or when left empty by the saved one if it goes to the same place.
 function withSecret<C extends Channel>(

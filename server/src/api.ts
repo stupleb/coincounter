@@ -132,6 +132,15 @@ const electrum = (body: Body): ElectrumSettings => {
   return settings
 }
 
+// A TLS server is saved only with the certificate its check found.
+const pinned = (body: Body) => {
+  const settings = electrum(body)
+
+  return settings.tls && settings.address && !settings.fingerprint
+    ? invalid()
+    : settings
+}
+
 const lnd = (body: Body): LndConnection => ({
   address: text(body['address'], 300),
   macaroon: text(body['macaroon'], 10_000),
@@ -287,8 +296,10 @@ export function api(
       fail(429, 'Too many attempts. Try again in 15 minutes.')
     }
 
+    // Counted before the slow check, so guesses sent at once share the limit.
+    failures.push(Date.now())
+
     if (!(await password.check(String(body(request)['password'] ?? '')))) {
-      failures.push(Date.now())
       fail(401, 'Wrong password')
     }
 
@@ -533,7 +544,7 @@ export function api(
       currencies: CURRENCIES.filter(code => codes.includes(code)),
       electrum: watcher.fixed
         ? store.settings().electrum
-        : electrum(record(fields['electrum'])),
+        : pinned(record(fields['electrum'])),
     })
     void feed.refresh()
     void watcher.sync()

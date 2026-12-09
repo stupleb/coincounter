@@ -103,6 +103,7 @@ test('a sync reports a receipt when seen and when confirmed, and leaves an uncha
     [funding, incoming].map(tx => [tx.id, hex.encode(tx.toBytes())]),
   )
   let history: { tx_hash: string; height: number }[] = []
+  let dropping = false
   const answer = (method: string, [param]: readonly unknown[]) =>
     method === 'server.version'
       ? ['Fake', '1.4']
@@ -132,6 +133,13 @@ test('a sync reports a receipt when seen and when confirmed, and leaves an uncha
         }
 
         buffer = buffer.slice(end + 1)
+
+        if (dropping && method === 'server.features') {
+          socket.destroy()
+
+          return
+        }
+
         socket.write(
           `${JSON.stringify({ jsonrpc: '2.0', id, result: answer(method, params) })}\n`,
         )
@@ -186,4 +194,11 @@ test('a sync reports a receipt when seen and when confirmed, and leaves an uncha
   await watcher.sync()
   assert.equal((writes.get() as number) - before, 1)
   assert.deepEqual(received(), [false, true])
+
+  dropping = true
+  await watcher.sync()
+  assert.match(
+    JSON.stringify(new Store(db).summary().wallets[0]),
+    /could not reach the Electrum server/,
+  )
 })

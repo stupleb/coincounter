@@ -236,17 +236,11 @@ export class Watcher {
       return
     }
 
-    let client: Electrum
+    let client: Electrum | null = null
 
     try {
       client = await Electrum.open(server)
-    } catch (error) {
-      this.fail(wallets, error)
 
-      return
-    }
-
-    try {
       const mainnet = await client.mainnet()
       let changes = false
 
@@ -259,8 +253,10 @@ export class Watcher {
       }
 
       if (changes) this.changed()
+    } catch (error) {
+      this.fail(wallets, error)
     } finally {
-      client.close()
+      client?.close()
     }
   }
 
