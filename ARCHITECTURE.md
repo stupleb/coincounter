@@ -36,7 +36,7 @@ A balance is absolute: what the wallet held from that day on. A move is a change
 
 `server/src/ledger.ts` puts a wallet's balances and moves in order (by day, then by when each was added) and walks them. A balance replaces the running total and a move adjusts it, so a backdated balance carries through every move after it. Nothing derived is stored. `Store` recomputes the timelines on every read, and rolls back any write that would take a wallet below zero.
 
-Archived wallets still count in the total; excluded ones never do.
+Archived wallets still count in the total and keep syncing, but a move can't go to one; excluded ones never count. A wallet can be deleted only once it is archived, or while it has no entries, since its history goes with it and changes every past total; one with moves needs them deleted first.
 
 ## Prices
 

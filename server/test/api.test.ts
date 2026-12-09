@@ -193,6 +193,31 @@ test('wallets, moves and the total', async () => {
   )
 })
 
+test('a wallet with history is deleted only once archived', async () => {
+  const { id } = (await call('POST', '/wallets', wallet('Old phone', 5000)))
+    .body as { id: number }
+  const refused = await call('DELETE', `/wallets/${id}`)
+
+  assert.equal(refused.status, 409)
+  assert.deepEqual(refused.body, {
+    error:
+      'Archive {wallet} first. Deleting it removes its history from every past total.',
+    params: { wallet: 'Old phone' },
+  })
+
+  await call('PUT', `/wallets/${id}`, {
+    ...wallet('Old phone', 0),
+    archived: true,
+  })
+  assert.equal((await call('DELETE', `/wallets/${id}`)).status, 204)
+
+  const empty = (
+    await call('POST', '/wallets', { ...wallet('Mistake', 0), balance: null })
+  ).body as { id: number }
+
+  assert.equal((await call('DELETE', `/wallets/${empty.id}`)).status, 204)
+})
+
 test('refusals', async () => {
   assert.equal(
     (await call('POST', '/wallets', { ...wallet('', 0) })).status,

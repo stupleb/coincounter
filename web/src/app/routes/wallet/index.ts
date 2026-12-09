@@ -116,11 +116,26 @@ import { MOVE_DIALOG } from './move-dialog'
             tuiIconButton
             appearance="flat-grayscale"
             type="button"
-            iconStart="@tui.trash"
-            (click)="remove(wallet)"
+            [iconStart]="
+              wallet.archived ? '@tui.archive-restore' : '@tui.archive'
+            "
+            (click)="archive(wallet)"
           >
-            {{ 'Delete wallet' | i18n }}
+            {{
+              (wallet.archived ? 'Unarchive wallet' : 'Archive wallet') | i18n
+            }}
           </button>
+          @if (wallet.archived || !wallet.updated) {
+            <button
+              tuiIconButton
+              appearance="flat-grayscale"
+              type="button"
+              iconStart="@tui.trash"
+              (click)="remove(wallet)"
+            >
+              {{ 'Delete wallet' | i18n }}
+            </button>
+          }
         </aside>
       </header>
       <p tuiHeader="h3" class="g-headline">{{ wallet.sats | amount }}</p>
@@ -430,14 +445,35 @@ export default class WalletView {
       .subscribe(() => this.page.reload())
   }
 
+  protected async archive({
+    id,
+    watch,
+    node,
+    sats,
+    updated,
+    ...fields
+  }: Wallet) {
+    if (
+      await this.actions.run(() =>
+        this.api.saveWallet(id, { ...fields, archived: !fields.archived }),
+      )
+    ) {
+      this.page.reload()
+    }
+  }
+
   protected remove(wallet: Wallet) {
-    this.confirm('Delete {wallet}?', { wallet: wallet.name }).subscribe(
-      async () => {
-        if (await this.actions.run(() => this.api.deleteWallet(wallet.id))) {
-          await this.router.navigateByUrl('/wallets')
-        }
-      },
-    )
+    this.confirm(
+      'Delete {wallet}?',
+      { wallet: wallet.name },
+      wallet.updated
+        ? 'Its history goes with it, and every past total that counted it changes. To keep a copy, export a CSV in Settings first.'
+        : null,
+    ).subscribe(async () => {
+      if (await this.actions.run(() => this.api.deleteWallet(wallet.id))) {
+        await this.router.navigateByUrl('/wallets')
+      }
+    })
   }
 
   protected forget(entry: BalanceEntry | MoveEntry) {
@@ -451,12 +487,17 @@ export default class WalletView {
     })
   }
 
-  private confirm(label: i18nKey, params?: Params) {
+  private confirm(
+    label: i18nKey,
+    params?: Params,
+    content: i18nKey | null = null,
+  ) {
     return this.dialogs
       .open<boolean>(TUI_CONFIRM, {
         label: escape(this.i18n.t(label, params)),
         size: 's',
         data: {
+          content: content && escape(this.i18n.t(content)),
           yes: this.i18n.t('Delete'),
           no: this.i18n.t('Cancel'),
         },

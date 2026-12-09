@@ -286,6 +286,8 @@ export type ActivityDetail =
         | 'wallet-added'
         | 'wallet-edited'
         | 'wallet-deleted'
+        | 'wallet-archived'
+        | 'wallet-unarchived'
         | 'wallet-watched'
         | 'wallet-following'
         | 'settings'

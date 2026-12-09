@@ -95,6 +95,7 @@ test('a deleted wallet keeps its name in the stream; a failed write leaves nothi
       note: '',
     }),
   )
+  store.saveWallet(id, { ...wallet('Old'), archived: true })
   store.deleteWallet(id)
 
   assert.deepEqual(
@@ -105,6 +106,7 @@ test('a deleted wallet keeps its name in the stream; a failed write leaves nothi
     })),
     [
       { kind: 'wallet-deleted', wallet: 'Old', walletId: null },
+      { kind: 'wallet-archived', wallet: 'Old', walletId: null },
       { kind: 'wallet-added', wallet: 'New', walletId: 2 },
       { kind: 'wallet-added', wallet: 'Old', walletId: null },
     ],

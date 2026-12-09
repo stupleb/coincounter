@@ -69,6 +69,10 @@ export function describe(
       return say('Edited {wallet}.', { wallet })
     case 'wallet-deleted':
       return say('Deleted {wallet}.', { wallet })
+    case 'wallet-archived':
+      return say('Archived {wallet}.', { wallet })
+    case 'wallet-unarchived':
+      return say('Unarchived {wallet}.', { wallet })
     case 'wallet-watched':
       return say('{wallet} now comes from its public key.', { wallet })
     case 'wallet-following':

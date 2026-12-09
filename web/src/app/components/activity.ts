@@ -21,6 +21,8 @@ const ICONS: Partial<Record<Activity['kind'], string>> = {
   node: '@tui.zap',
   'sync-failed': '@tui.triangle-alert',
   'sync-restored': '@tui.refresh-cw',
+  'wallet-archived': '@tui.archive',
+  'wallet-unarchived': '@tui.archive-restore',
   imported: '@tui.file-up',
   settings: '@tui.settings',
   'lnd-saved': '@tui.settings',

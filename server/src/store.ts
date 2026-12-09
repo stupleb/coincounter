@@ -330,6 +330,10 @@ export class Store {
   }
 
   saveWallet(id: number, wallet: WalletFields) {
+    const archived = this.db
+      .prepare('SELECT archived FROM wallets WHERE id = ?')
+      .pluck()
+      .get(id)
     const { changes } = this.db
       .prepare(
         `UPDATE wallets
@@ -340,7 +344,18 @@ export class Store {
 
     if (!changes) fail(404, 'Not found')
 
-    log(this.db, { kind: 'wallet-edited' }, id)
+    log(
+      this.db,
+      {
+        kind:
+          !!archived === wallet.archived
+            ? 'wallet-edited'
+            : wallet.archived
+              ? 'wallet-archived'
+              : 'wallet-unarchived',
+      },
+      id,
+    )
   }
 
   deleteWallet(id: number) {
@@ -356,6 +371,24 @@ export class Store {
       fail(
         409,
         '{wallet} has moves. Delete them first, or archive the wallet instead.',
+        { wallet: name },
+      )
+    }
+
+    const { archived, entries } = this.db
+      .prepare(
+        `SELECT archived,
+           (SELECT count(*) FROM balances WHERE wallet_id = @id)
+           + (SELECT count(*) FROM chain_txs WHERE wallet_id = @id)
+           + (SELECT count(*) FROM node_balances WHERE wallet_id = @id) AS entries
+         FROM wallets WHERE id = @id`,
+      )
+      .get({ id }) as { archived: number; entries: number }
+
+    if (entries && !archived) {
+      fail(
+        409,
+        'Archive {wallet} first. Deleting it removes its history from every past total.',
         { wallet: name },
       )
     }

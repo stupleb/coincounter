@@ -207,12 +207,6 @@ import { SCRIPTS } from '../utils/watch-scripts'
           {{ 'Send notifications about this wallet' | i18n }}
         </label>
       }
-      @if (wallet) {
-        <label tuiLabel>
-          <input type="checkbox" tuiSwitch formControlName="archived" />
-          {{ 'Archived' | i18n }}
-        </label>
-      }
       @if (error()) {
         <div tuiNotification appearance="negative">{{ error() }}</div>
       }

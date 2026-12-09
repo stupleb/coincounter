@@ -298,4 +298,11 @@ export default {
   298: 'Enviar un mensaje cuando',
   299: 'Último envío: {time}',
   302: 'Déjalo vacío para mantener el guardado.',
+  303: 'Archiva {wallet} primero. Eliminarlo quita su historial de todos los totales pasados.',
+  304: 'Se ha archivado {wallet}.',
+  305: 'Se ha desarchivado {wallet}.',
+  306: 'Archivar monedero',
+  307: 'Desarchivar monedero',
+  308: 'Su historial se va con él, y cambian todos los totales pasados que lo contaban. Para guardar una copia, exporta antes un CSV en Ajustes.',
+  309: 'Añade otro monedero primero, o desarchiva uno.',
 } satisfies Dictionary

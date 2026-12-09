@@ -297,6 +297,13 @@ export const ENGLISH = {
   'Send a message when': 298,
   'Last sent {time}': 299,
   'Leave empty to keep the one saved.': 302,
+  'Archive {wallet} first. Deleting it removes its history from every past total.': 303,
+  'Archived {wallet}.': 304,
+  'Unarchived {wallet}.': 305,
+  'Archive wallet': 306,
+  'Unarchive wallet': 307,
+  'Its history goes with it, and every past total that counted it changes. To keep a copy, export a CSV in Settings first.': 308,
+  'Add another wallet first, or unarchive one.': 309,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

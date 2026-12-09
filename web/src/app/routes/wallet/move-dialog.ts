@@ -170,7 +170,12 @@ const feeBelowAmount = (form: AbstractControl) => {
         <div tuiNotification appearance="info">{{ help | i18n }}</div>
       } @else {
         <div tuiNotification appearance="info">
-          {{ 'Add another wallet first.' | i18n }}
+          {{
+            (shelved
+              ? 'Add another wallet first, or unarchive one.'
+              : 'Add another wallet first.'
+            ) | i18n
+          }}
         </div>
       }
       @if (error()) {
@@ -202,8 +207,11 @@ export class MoveDialog {
   protected readonly entry = this.context.data.entry
   protected readonly from = this.entry?.from ?? this.context.data.from
   protected readonly targets = this.context.data.wallets
+    .filter(
+      ({ id, archived }) =>
+        id !== this.from && (!archived || id === this.entry?.to),
+    )
     .map(wallet => wallet.id)
-    .filter(id => id !== this.from)
   // Their balance comes from the chain or the node, so a move can't change it.
   protected readonly locked = (id: number) => {
     const wallet = this.context.data.wallets.find(wallet => wallet.id === id)
@@ -211,6 +219,9 @@ export class MoveDialog {
     return !!(wallet?.watch ?? wallet?.node)
   }
   protected readonly open = this.targets.filter(id => !this.locked(id))
+  protected readonly shelved = this.context.data.wallets.some(
+    ({ id, archived }) => archived && id !== this.from,
+  )
   protected readonly help: i18nKey =
     "Watch-only wallets and the wallet following your LND node can't be chosen: their balance comes from the chain or the node. To record bitcoin sent to one, add a new balance to this wallet with the reduced amount, and the other wallet catches up on its own."
   protected readonly mobile = inject(WA_IS_MOBILE)
