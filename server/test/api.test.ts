@@ -11,6 +11,7 @@ import { hashPassword, Password } from '../src/auth.ts'
 import { open } from '../src/db.ts'
 import { Watcher } from '../src/chain.ts'
 import { PriceHistory } from '../src/history.ts'
+import { NodeWatcher } from '../src/lnd.ts'
 import { PriceFeed } from '../src/prices.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
@@ -23,6 +24,7 @@ const serve = (watcher: Watcher) =>
     new PriceFeed(db, []),
     new PriceHistory(db, [], async () => new Map()),
     watcher,
+    new NodeWatcher(db),
     null,
   ).listen(0, '127.0.0.1')
 const http = serve(new Watcher(db))

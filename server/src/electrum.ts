@@ -14,25 +14,48 @@ export interface Server {
 // host:port, with an IPv6 host in brackets.
 const ADDRESS = /^(?:\[([0-9a-f:.]+)\]|([\w.-]+)):(\d{1,5})$/i
 
+// The host and port of host:port, or null when the address is empty or not host:port.
+export function hostPort(address: string) {
+  const [, ipv6, name, port = '0'] = ADDRESS.exec(address) ?? []
+  const host = ipv6 ?? name
+
+  return host && Number(port) >= 1 && Number(port) <= 65535
+    ? { host, port: Number(port) }
+    : null
+}
+
 // Where the settings point, or null when the address is empty or not host:port.
 export function serverAt({
   address,
   tls,
   fingerprint,
 }: ElectrumSettings): Server | null {
-  const [, ipv6, name, port = '0'] = ADDRESS.exec(address) ?? []
-  const host = ipv6 ?? name
+  const at = hostPort(address)
 
-  return host && Number(port) >= 1 && Number(port) <= 65535
-    ? { host, port: Number(port), tls, fingerprint }
-    : null
+  return at && { ...at, tls, fingerprint }
 }
 
 const MAINNET =
   '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'
 
+// Far more than the longest history or transaction a server sends.
+const MAX_LINE = 32 * 1024 * 1024
+
 const unreachable = () =>
   new Problem(502, 'CoinCounter could not reach the Electrum server.')
+
+// The JSON object in text, or null when it holds anything else.
+export const jsonObject = (text: string) => {
+  try {
+    const value: unknown = JSON.parse(text)
+
+    return typeof value === 'object' && value !== null
+      ? (value as Readonly<Record<string, unknown>>)
+      : null
+  } catch {
+    return null
+  }
+}
 
 // One connection to an Electrum server, speaking JSON-RPC a line at a time.
 export class Electrum {
@@ -157,23 +180,21 @@ export class Electrum {
 
     this.buffer = lines.pop() ?? ''
 
+    if (this.buffer.length > MAX_LINE) {
+      this.refuse()
+
+      return
+    }
+
     for (const line of lines.filter(Boolean)) {
-      let message: {
+      const message = jsonObject(line) as {
         id?: number
         result?: unknown
         error?: { message?: string }
-      }
+      } | null
 
-      try {
-        message = JSON.parse(line)
-      } catch {
-        this.drop(
-          new Problem(
-            502,
-            'That server did not answer like an Electrum server.',
-          ),
-        )
-        this.socket.destroy()
+      if (!message) {
+        this.refuse()
 
         return
       }
@@ -192,6 +213,13 @@ export class Electrum {
         waiting?.resolve(message.result)
       }
     }
+  }
+
+  private refuse() {
+    this.drop(
+      new Problem(502, 'That server did not answer like an Electrum server.'),
+    )
+    this.socket.destroy()
   }
 
   private drop(error: Problem) {

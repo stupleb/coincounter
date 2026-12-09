@@ -21,6 +21,9 @@ import { TYPES } from '../../utils/wallet-types'
           @if (wallet().watch) {
             · {{ 'watch-only' | i18n }}
           }
+          @if (wallet().node) {
+            · {{ 'LND node' | i18n }}
+          }
           @if (wallet().updated; as day) {
             ·
             <time [attr.datetime]="day">

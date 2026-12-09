@@ -14,6 +14,7 @@ const wallet = (name: string, type = 'hardware' as const) => ({
   excluded: false,
   balance: null,
   watch: null,
+  node: false,
 })
 
 // Two wallets moving bitcoin between them, entries on one day in both orders, and the awkward text.

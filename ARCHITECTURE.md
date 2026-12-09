@@ -13,17 +13,18 @@
 
 One SQLite file, `coincounter.db` in `DATA_DIR`, with the password file beside it. `server/migrations/NNN-name.sql` run in order at startup, and `PRAGMA user_version` records the last one applied.
 
-| Table          | Holds                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `wallets`      | name, type, notes, the `archived` and `excluded` switches, and a watch-only wallet's descriptor, gap limit and sync state |
-| `balances`     | what a wallet held from a given day on                                                                                    |
-| `moves`        | transfers between two wallets, with their fee                                                                             |
-| `currencies`   | the fiat currencies on offer and which are tracked                                                                        |
-| `prices`       | the latest price of a bitcoin in each currency                                                                            |
-| `daily_prices` | each currency's closing price for each UTC day, kept for good                                                             |
-| `settings`     | one row: whether fiat value is shown, and the Electrum server with its pinned certificate                                 |
-| `chain_txs`    | what each transaction did to a watch-only wallet, with its fee                                                            |
-| `sessions`     | signed-in browsers, by the SHA-256 of their token                                                                         |
+| Table           | Holds                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wallets`       | name, type, notes, the `archived` and `excluded` switches, a watch-only wallet's descriptor and gap limit, whether it follows the LND node, and sync state |
+| `balances`      | what a wallet held from a given day on                                                                                                                     |
+| `moves`         | transfers between two wallets, with their fee                                                                                                              |
+| `currencies`    | the fiat currencies on offer and which are tracked                                                                                                         |
+| `prices`        | the latest price of a bitcoin in each currency                                                                                                             |
+| `daily_prices`  | each currency's closing price for each UTC day, kept for good                                                                                              |
+| `settings`      | one row: whether fiat value is shown, and the Electrum server and LND node, each with its pinned certificate                                               |
+| `chain_txs`     | what each transaction did to a watch-only wallet, with its fee                                                                                             |
+| `node_balances` | what the LND node held at the end of each day: on-chain in sats, in channels in millisats                                                                  |
+| `sessions`      | signed-in browsers, by the SHA-256 of their token                                                                                                          |
 
 Amounts are whole sats in the database, the API and the ledger. The browser converts to BTC for display and input.
 
@@ -64,6 +65,14 @@ A wallet can be watched from a public key instead of kept by hand. `server/src/w
 `server/src/electrum.ts` speaks the Electrum protocol, JSON-RPC a line at a time, over TCP or TLS. TLS certificates are trusted on first use: Check and save in Settings pins the certificate's SHA-256 fingerprint, and a later mismatch stops syncing until the user checks again. `ELECTRUM_SERVER` (host:port, plain TCP), when set where CoinCounter runs, takes the place of the server in Settings, which then shows it read-only; the StartOS package sets it to Fulcrum or electrs on the same server.
 
 A watch-only wallet's ledger is its confirmed transactions, so it takes no balances or moves, and an import refuses rows for it; the export writes its transactions as `tx` rows with their txid, which an import skips. A transaction that one watched wallet sends and another receives names the other wallet on both sides.
+
+## The LND node
+
+One wallet can follow the user's own LND node. `NodeWatcher` (`server/src/lnd.ts`) reads it at startup, every minute, after the wallet starts following it, and on Sync now, over LND's REST interface with its read-only macaroon. On-chain is the wallet's total balance, unconfirmed outputs included. Lightning is the node's side of every channel: open ones, HTLCs in flight, ones still opening, and the limbo balance of ones closing. Until LND counts a close as final, what it has already paid the wallet, in a cooperative close or in an unconfirmed sweep of a force close, is in both, so the on-chain figure leaves it out.
+
+Each reading replaces the wallet's row for that UTC day, and a day that ends where the one before did keeps no row, so `node_balances` holds a reading for each day the balance changed. In the ledger a reading sets the balance like an entry by hand, after anything entered that day, so a wallet kept by hand can start following the node and keep its history. From then it takes no new balances or moves, and an import refuses rows for it; the export writes its readings as balances, with the split in the note.
+
+Each request opens its own TLS connection and sends the macaroon only once the node's certificate checks out: it must chain to the TLS certificate entered with the node, whatever its host name, or, with none entered, come from a public authority for the node's host. Nothing is trusted on first use, and a macaroon is taken only when its identifier grants nothing but reading. `LND_REST_SERVER` with `LND_MACAROON_FILE` and `LND_TLS_CERT_FILE`, when set where CoinCounter runs, takes the place of the node in Settings: both files are read on every use, and the certificate file stands in for the one entered in Settings. That is LND's own self-signed `tls.cert`, or on StartOS the file the LND package exports, which carries the server's root CA, the CA that StartOS's proxy on LND's REST port also uses. The StartOS package sets them to LND on the same server.
 
 ## Sign-in
 

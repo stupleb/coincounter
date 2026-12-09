@@ -1,5 +1,12 @@
-import { Component, inject, input, resource, signal } from '@angular/core'
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  resource,
+  signal,
+} from '@angular/core'
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop'
 import { Router, RouterLink } from '@angular/router'
 import {
   TuiButton,
@@ -19,7 +26,7 @@ import {
   TuiButtonLoading,
 } from '@taiga-ui/kit'
 import { TuiBlockStatus, TuiCardLarge, TuiHeader } from '@taiga-ui/layout'
-import { filter, interval } from 'rxjs'
+import { filter, interval, switchMap } from 'rxjs'
 import type {
   BalanceEntry,
   Entry,
@@ -29,7 +36,7 @@ import type {
 import { Chart } from '../../components/chart'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
 import { I18n, i18nPipe, type i18nKey, type Params } from '../../i18n/i18n'
-import { AmountPipe } from '../../pipes/amount'
+import { AmountPipe, MsatPipe } from '../../pipes/amount'
 import { FiatPipe, WhenPipe } from '../../pipes/fiat'
 import { Actions } from '../../services/actions'
 import { Api } from '../../services/api'
@@ -44,6 +51,7 @@ import { MOVE_DIALOG } from './move-dialog'
     AmountPipe,
     Chart,
     FiatPipe,
+    MsatPipe,
     RouterLink,
     TuiAvatar,
     TuiBadge,
@@ -89,6 +97,9 @@ import { MOVE_DIALOG } from './move-dialog'
             @if (wallet.watch) {
               <span tuiBadge appearance="tag">{{ 'Watch-only' | i18n }}</span>
             }
+            @if (wallet.node) {
+              <span tuiBadge appearance="tag">{{ 'LND node' | i18n }}</span>
+            }
           </p>
         </hgroup>
         <aside tuiAccessories>
@@ -116,6 +127,22 @@ import { MOVE_DIALOG } from './move-dialog'
       @if (page.prices.length) {
         <p tuiSubtitle>{{ wallet.sats | fiat: page.prices }}</p>
       }
+      @if (wallet.node; as node) {
+        @if (node.syncedAt) {
+          <p tuiSubtitle>
+            {{
+              'On-chain {onchain} · Lightning {lightning}'
+                | i18n
+                  : {
+                      onchain: (node.onchain | amount),
+                      lightning: page.msat
+                        ? (node.lightningMsat | msat)
+                        : (node.lightning | amount),
+                    }
+            }}
+          </p>
+        }
+      }
       @if (wallet.watch?.pending; as pending) {
         <p tuiSubtitle>
           {{ 'Pending: {amount}' | i18n: { amount: (pending | amount: true) } }}
@@ -129,6 +156,8 @@ import { MOVE_DIALOG } from './move-dialog'
           {{ scripts[watch.script] | i18n }} ·
           {{ 'First address: {address}' | i18n: { address: watch.first } }}
         </p>
+      }
+      @if (wallet.watch ?? wallet.node; as watch) {
         @if (watch.error) {
           <div tuiNotification appearance="negative">
             {{ i18n.say(watch.error) }}
@@ -179,10 +208,7 @@ import { MOVE_DIALOG } from './move-dialog'
       }
       <h2 tuiHeader="h6">{{ 'History' | i18n }}</h2>
       <section tuiCardLarge="compact" appearance="floating">
-        @for (
-          entry of page.entries;
-          track entry.kind === 'tx' ? entry.txid : entry.kind + entry.id
-        ) {
+        @for (entry of page.entries; track key(entry)) {
           <div tuiCell>
             <span appearance="secondary" [tuiAvatar]="icon(entry)"></span>
             <span tuiTitle>
@@ -190,12 +216,26 @@ import { MOVE_DIALOG } from './move-dialog'
               <span tuiSubtitle>
                 <span>
                   <time [attr.datetime]="entry.day">{{ entry.day }}</time>
-                  @if (entry.kind !== 'balance' && entry.fee) {
+                  @if (
+                    (entry.kind === 'move' || entry.kind === 'tx') && entry.fee
+                  ) {
                     · {{ 'fee {fee}' | i18n: { fee: (entry.fee | amount) } }}
                   }
                   @if (entry.kind === 'tx') {
                     ·
                     <code>{{ entry.txid.slice(0, 8) }}…</code>
+                  } @else if (entry.kind === 'node') {
+                    ·
+                    {{
+                      'On-chain {onchain} · Lightning {lightning}'
+                        | i18n
+                          : {
+                              onchain: (entry.onchain | amount),
+                              lightning: page.msat
+                                ? (entry.lightningMsat | msat)
+                                : (entry.lightning | amount),
+                            }
+                    }}
                   } @else if (entry.note) {
                     · {{ entry.note }}
                   }
@@ -206,7 +246,7 @@ import { MOVE_DIALOG } from './move-dialog'
               {{ entry.change | amount: true }}
               <span tuiSubtitle>{{ entry.after | amount }}</span>
             </span>
-            @if (entry.kind !== 'tx') {
+            @if (entry.kind === 'balance' || entry.kind === 'move') {
               <button
                 tuiIconButton
                 appearance="flat-grayscale"
@@ -247,6 +287,11 @@ import { MOVE_DIALOG } from './move-dialog'
             <h3>{{ 'No history yet' | i18n }}</h3>
             @if (wallet.watch) {
               {{ 'Its transactions appear here once they confirm.' | i18n }}
+            } @else if (wallet.node) {
+              {{
+                'Its balance appears here after the first reading from the node.'
+                  | i18n
+              }}
             } @else {
               {{
                 'Add a balance, or move bitcoin in from another wallet.' | i18n
@@ -312,14 +357,31 @@ export default class WalletView {
     params: () => Number(this.id()),
     loader: ({ params }) => this.api.wallet(params),
   })
-  private readonly refresh = interval(60_000)
-    .pipe(takeUntilDestroyed())
+  private readonly firstReading = computed(() => {
+    const wallet = this.page.hasValue() ? this.page.value().wallet : null
+    const sync = wallet?.watch ?? wallet?.node
+
+    return !!sync && !sync.syncedAt && !sync.error
+  })
+  private readonly refresh = toObservable(this.firstReading)
+    .pipe(
+      switchMap(waiting => interval(waiting ? 2_000 : 60_000)),
+      takeUntilDestroyed(),
+    )
     .subscribe(() => this.page.reload())
 
   public readonly id = input('')
 
+  protected key(entry: Entry) {
+    return entry.kind === 'tx'
+      ? entry.txid
+      : entry.kind === 'node'
+        ? entry.day
+        : entry.kind + entry.id
+  }
+
   protected icon(entry: Entry) {
-    return entry.kind === 'balance'
+    return entry.kind === 'balance' || entry.kind === 'node'
       ? '@tui.scale'
       : entry.change < 0
         ? '@tui.arrow-up-right'
@@ -327,6 +389,8 @@ export default class WalletView {
   }
 
   protected describe(entry: Entry) {
+    if (entry.kind === 'node') return this.i18n.t('Balance from LND')
+
     if (entry.kind === 'balance') return this.i18n.t('Balance set')
 
     if (!entry.other) {
@@ -353,9 +417,7 @@ export default class WalletView {
   }
 
   protected async move(from: number, entry: MoveEntry | null) {
-    const wallets = (await this.api.summary()).wallets.filter(
-      wallet => !wallet.watch,
-    )
+    const { wallets } = await this.api.summary()
 
     this.dialogs
       .open<boolean>(MOVE_DIALOG, { data: { from, entry, wallets } })
