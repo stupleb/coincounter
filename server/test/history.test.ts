@@ -114,6 +114,7 @@ test('fills back to the earliest entry, deriving the days no exchange traded', a
 
   new Store(db).addWallet({
     watch: null,
+    node: false,
     name: 'Old',
     type: 'other',
     notes: '',
@@ -197,6 +198,7 @@ test('with fiat off, nothing is asked', async () => {
 
   new Store(db).saveSettings({
     fiat: false,
+    msat: false,
     currencies: ['USD'],
     electrum: { address: '', tls: true, fingerprint: '' },
   })

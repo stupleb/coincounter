@@ -17,6 +17,7 @@ import {
   type WalletPage,
   type WalletType,
   type ErrorResponse,
+  type NodeInfo,
   type WatchFields,
   type WatchInfo,
 } from '../../shared/api.ts'
@@ -30,6 +31,7 @@ import {
   type BalanceRow,
   type ChainRow,
   type MoveRow,
+  type NodeRow,
 } from './ledger.ts'
 import { fail, type Message } from './problem.ts'
 import { output, readWatch } from './watch.ts'
@@ -42,10 +44,14 @@ interface WalletRow {
   readonly archived: number
   readonly excluded: number
   readonly watch: string | null
+  readonly node: string | null
   readonly gap: number
   readonly synced_at: string | null
   readonly sync_error: string | null
 }
+
+const syncError = (row: WalletRow) =>
+  row.sync_error ? (JSON.parse(row.sync_error) as ErrorResponse) : null
 
 const watchInfo = (
   row: WalletRow,
@@ -59,14 +65,27 @@ const watchInfo = (
     gap: row.gap,
     first: output(watch, 0, 0).address,
     syncedAt: row.synced_at,
-    error: row.sync_error
-      ? (JSON.parse(row.sync_error) as ErrorResponse)
-      : null,
+    error: syncError(row),
     pending: txs
       .filter(tx => tx.wallet_id === row.id && tx.day === null)
       .reduce((total, tx) => total + tx.change, 0),
   }
 }
+
+const nodeInfo = (row: WalletRow, readings: readonly NodeRow[]): NodeInfo => {
+  const last = readings.findLast(reading => reading.wallet_id === row.id)
+
+  return {
+    onchain: last?.onchain ?? 0,
+    lightning: Math.floor((last?.lightning_msat ?? 0) / 1000),
+    lightningMsat: last?.lightning_msat ?? 0,
+    syncedAt: row.synced_at,
+    error: syncError(row),
+  }
+}
+
+const FOLLOWS =
+  '{wallet} follows your LND node, so its balance comes from there.'
 
 interface PriceRow {
   readonly currency: Currency
@@ -139,6 +158,7 @@ export class Store {
 
     return {
       wallet,
+      msat: this.settings().msat,
       entries: entries.toReversed(),
       prices,
       series: this.series([entries], prices),
@@ -202,34 +222,68 @@ export class Store {
     const watch = wallet.watch
       ? readWatch(wallet.watch.key, wallet.watch.script).descriptor
       : null
+    const node = wallet.node && !watch ? 'lnd' : null
+
+    if (node) this.nodeFree()
 
     return this.db.transaction(() => {
       const id = Number(
         this.db
           .prepare(
-            `INSERT INTO wallets (name, type, notes, archived, excluded, watch, gap)
-             VALUES (@name, @type, @notes, @archived, @excluded, @watch, @gap)`,
+            `INSERT INTO wallets (name, type, notes, archived, excluded, watch, gap, node)
+             VALUES (@name, @type, @notes, @archived, @excluded, @watch, @gap, @node)`,
           )
           .run({
             ...walletParams(wallet),
             watch,
             gap: wallet.watch?.gap ?? GAP_LIMIT,
+            node,
           }).lastInsertRowid,
       )
 
-      if (wallet.balance && !watch) this.insertBalance(id, wallet.balance)
+      if (wallet.balance && !watch && !node) {
+        this.insertBalance(id, wallet.balance)
+      }
 
       return id
     })()
   }
 
+  // Has a wallet kept by hand follow the LND node from today, keeping its history so far.
+  followNode(id: number) {
+    const name = this.name(id)
+    const watched = this.db
+      .prepare('SELECT watch IS NOT NULL FROM wallets WHERE id = ?')
+      .pluck()
+      .get(id)
+
+    if (watched) {
+      fail(
+        400,
+        '{wallet} is watch-only, so its history comes from the chain.',
+        {
+          wallet: name,
+        },
+      )
+    }
+
+    this.nodeFree()
+    this.db
+      .prepare(
+        "UPDATE wallets SET node = 'lnd', synced_at = NULL, sync_error = NULL WHERE id = ?",
+      )
+      .run(id)
+  }
+
   // Starts watching a wallet kept by hand, or changes what a watched one watches.
   watchWallet(id: number, fields: WatchFields) {
     const name = this.name(id)
-    const current = this.db
-      .prepare('SELECT watch FROM wallets WHERE id = ?')
-      .pluck()
-      .get(id) as string | null
+    const { watch: current, node } = this.db
+      .prepare('SELECT watch, node FROM wallets WHERE id = ?')
+      .get(id) as { watch: string | null; node: string | null }
+
+    if (node) fail(400, FOLLOWS, { wallet: name })
+
     const descriptor = fields.key
       ? readWatch(fields.key, fields.script).descriptor
       : (current ?? fail(400, 'Check the form and try again.'))
@@ -362,10 +416,11 @@ export class Store {
   settings(): Settings {
     const row = this.db
       .prepare(
-        'SELECT fiat, electrum, electrum_tls, electrum_fingerprint FROM settings',
+        'SELECT fiat, msat, electrum, electrum_tls, electrum_fingerprint FROM settings',
       )
       .get() as {
       fiat: number
+      msat: number
       electrum: string
       electrum_tls: number
       electrum_fingerprint: string
@@ -373,6 +428,7 @@ export class Store {
 
     return {
       fiat: !!row.fiat,
+      msat: !!row.msat,
       electrum: {
         address: row.electrum,
         tls: !!row.electrum_tls,
@@ -391,10 +447,11 @@ export class Store {
     this.db.transaction(() => {
       this.db
         .prepare(
-          'UPDATE settings SET fiat = ?, electrum = ?, electrum_tls = ?, electrum_fingerprint = ?',
+          'UPDATE settings SET fiat = ?, msat = ?, electrum = ?, electrum_tls = ?, electrum_fingerprint = ?',
         )
         .run(
           Number(settings.fiat),
+          Number(settings.msat),
           settings.electrum.address,
           Number(settings.electrum.tls),
           settings.electrum.fingerprint,
@@ -427,7 +484,7 @@ export class Store {
   ledger() {
     const wallets = this.db
       .prepare(
-        `SELECT id, name, type, notes, archived, excluded, watch, gap, synced_at, sync_error
+        `SELECT id, name, type, notes, archived, excluded, watch, node, gap, synced_at, sync_error
          FROM wallets ORDER BY name COLLATE NOCASE, id`,
       )
       .all() as WalletRow[]
@@ -438,12 +495,15 @@ export class Store {
       .prepare('SELECT * FROM moves ORDER BY day, created_at, id')
       .all() as MoveRow[]
     const txs = this.db.prepare('SELECT * FROM chain_txs').all() as ChainRow[]
+    const readings = this.db
+      .prepare('SELECT * FROM node_balances ORDER BY day')
+      .all() as NodeRow[]
     const names = new Map(wallets.map(({ id, name }) => [id, name]))
 
     return wallets.map(row => {
       const entries = row.watch
         ? chain(row.id, txs, names)
-        : timeline(row.id, balances, moves, names)
+        : timeline(row.id, balances, moves, names, readings)
 
       return {
         wallet: {
@@ -456,6 +516,7 @@ export class Store {
           sats: entries.at(-1)?.after ?? 0,
           updated: entries.at(-1)?.day ?? null,
           watch: row.watch ? watchInfo(row, row.watch, txs) : null,
+          node: row.node ? nodeInfo(row, readings) : null,
         },
         entries,
       }
@@ -520,13 +581,20 @@ export class Store {
     const created: string[] = []
 
     const watched = new Set<number>()
+    const following = new Set<number>()
 
-    for (const { id, name, watch } of this.db
-      .prepare('SELECT id, name, watch FROM wallets')
-      .all() as { id: number; name: string; watch: string | null }[]) {
+    for (const { id, name, watch, node } of this.db
+      .prepare('SELECT id, name, watch, node FROM wallets')
+      .all() as {
+      id: number
+      name: string
+      watch: string | null
+      node: string | null
+    }[]) {
       ids.set(name.toLowerCase(), [...(ids.get(name.toLowerCase()) ?? []), id])
 
       if (watch) watched.add(id)
+      if (node) following.add(id)
     }
 
     const existing = new Map<string, number>()
@@ -589,9 +657,14 @@ export class Store {
             line,
           ),
         )
+      } else if (only !== null && following.has(only)) {
+        issues.push(issue(FOLLOWS, name, line))
       }
 
-      return more.length || (only !== null && watched.has(only)) ? null : only
+      return more.length ||
+        (only !== null && (watched.has(only) || following.has(only)))
+        ? null
+        : only
     }
     const halves = items.filter(
       (item): item is MoveItem => item.kind === 'move',
@@ -694,21 +767,35 @@ export class Store {
   }
 
   private byHand(wallets: readonly number[]) {
-    const watched = this.db
+    const other = this.db
       .prepare(
-        'SELECT name FROM wallets WHERE watch IS NOT NULL AND id IN (SELECT value FROM json_each(?))',
+        `SELECT name, watch IS NOT NULL AS watched FROM wallets
+         WHERE (watch IS NOT NULL OR node IS NOT NULL) AND id IN (SELECT value FROM json_each(?))`,
       )
-      .pluck()
-      .get(JSON.stringify(wallets)) as string | undefined
+      .get(JSON.stringify(wallets)) as
+      { name: string; watched: number } | undefined
 
-    if (watched) {
+    if (other) {
       fail(
         400,
-        '{wallet} is watch-only, so its history comes from the chain.',
-        {
-          wallet: watched,
-        },
+        other.watched
+          ? '{wallet} is watch-only, so its history comes from the chain.'
+          : FOLLOWS,
+        { wallet: other.name },
       )
+    }
+  }
+
+  private nodeFree() {
+    const following = this.db
+      .prepare("SELECT name FROM wallets WHERE node = 'lnd'")
+      .pluck()
+      .get() as string | undefined
+
+    if (following) {
+      fail(409, '{wallet} already follows your LND node.', {
+        wallet: following,
+      })
     }
   }
 

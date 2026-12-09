@@ -17,6 +17,7 @@ import {
   TuiCell,
   type TuiDialogContext,
   TuiError,
+  TuiIcon,
   TuiNotification,
   TuiTitle,
 } from '@taiga-ui/core'
@@ -29,6 +30,7 @@ import {
   TuiSelect,
   TuiSwitch,
   TuiTextarea,
+  TuiTooltip,
 } from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
 import { injectContext, PolymorpheusComponent } from '@taiga-ui/polymorpheus'
@@ -37,7 +39,7 @@ import {
   type MoveEntry,
   type Wallet,
 } from '../../../../../shared/api'
-import { I18n, i18nPipe } from '../../i18n/i18n'
+import { I18n, i18nPipe, type i18nKey } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
 import { Api } from '../../services/api'
 import { AMOUNT_FORMAT, Display } from '../../services/display'
@@ -69,6 +71,7 @@ const feeBelowAmount = (form: AbstractControl) => {
     TuiError,
     TuiForm,
     TuiHeader,
+    TuiIcon,
     TuiInputDate,
     TuiInputNumber,
     TuiNotification,
@@ -76,6 +79,7 @@ const feeBelowAmount = (form: AbstractControl) => {
     TuiSwitch,
     TuiTextarea,
     TuiTitle,
+    TuiTooltip,
     i18nPipe,
   ],
   providers: [AMOUNT_FORMAT],
@@ -91,16 +95,21 @@ const feeBelowAmount = (form: AbstractControl) => {
           </p>
         </hgroup>
       </header>
-      @if (targets.length) {
+      @if (open.length) {
         <tui-textfield
           tuiChevron
           [stringify]="name"
+          [disabledItemHandler]="locked"
           [tuiTextfieldCleaner]="false"
         >
           <label tuiLabel>{{ 'To' | i18n }}</label>
           <input tuiSelect formControlName="to" />
+          @if (open.length < targets.length) {
+            <tui-icon [tuiTooltip]="lockedHelp" />
+          }
           <tui-data-list-wrapper *tuiDropdown [items]="targets" />
         </tui-textfield>
+        <ng-template #lockedHelp>{{ help | i18n }}</ng-template>
         <fieldset>
           <tui-textfield>
             <label tuiLabel>{{ 'Amount' | i18n }}</label>
@@ -157,6 +166,8 @@ const feeBelowAmount = (form: AbstractControl) => {
           <textarea tuiTextarea formControlName="note"></textarea>
         </tui-textfield>
         <tui-error formControlName="note" />
+      } @else if (targets.length) {
+        <div tuiNotification appearance="info">{{ help | i18n }}</div>
       } @else {
         <div tuiNotification appearance="info">
           {{ 'Add another wallet first.' | i18n }}
@@ -174,7 +185,7 @@ const feeBelowAmount = (form: AbstractControl) => {
         >
           {{ 'Cancel' | i18n }}
         </button>
-        @if (targets.length) {
+        @if (open.length) {
           <button tuiButton [loading]="saving()">{{ 'Save' | i18n }}</button>
         }
       </footer>
@@ -193,6 +204,15 @@ export class MoveDialog {
   protected readonly targets = this.context.data.wallets
     .map(wallet => wallet.id)
     .filter(id => id !== this.from)
+  // Their balance comes from the chain or the node, so a move can't change it.
+  protected readonly locked = (id: number) => {
+    const wallet = this.context.data.wallets.find(wallet => wallet.id === id)
+
+    return !!(wallet?.watch ?? wallet?.node)
+  }
+  protected readonly open = this.targets.filter(id => !this.locked(id))
+  protected readonly help: i18nKey =
+    "Watch-only wallets and the wallet following your LND node can't be chosen: their balance comes from the chain or the node. To record bitcoin sent to one, add a new balance to this wallet with the reduced amount, and the other wallet catches up on its own."
   protected readonly mobile = inject(WA_IS_MOBILE)
   protected readonly genesis = GENESIS
   protected readonly today = TuiDay.currentLocal()
@@ -205,7 +225,7 @@ export class MoveDialog {
     this.context.data.wallets.find(wallet => wallet.id === id)?.name ?? ''
   protected readonly form = inject(NonNullableFormBuilder).group(
     {
-      to: [this.entry?.to ?? this.targets[0] ?? 0],
+      to: [this.entry?.to ?? this.open[0] ?? 0],
       sats: [
         this.entry ? this.display.fromSats(this.entry.sats) : null,
         Validators.required,

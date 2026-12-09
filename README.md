@@ -1,8 +1,8 @@
 # CoinCounter
 
-Records how much bitcoin sits in each of your wallets and adds it up: balances entered by date, moves between wallets with their fees, every wallet's history, its value in the fiat currencies you track, charts of the total and each wallet over time in bitcoin or fiat, a daily price record of its own that Settings can show, CSV export and import, and watch-only wallets synced from your own Electrum server.
+Records how much bitcoin sits in each of your wallets and adds it up: balances entered by date, moves between wallets with their fees, every wallet's history, its value in the fiat currencies you track, charts of the total and each wallet over time in bitcoin or fiat, a daily price record of its own that Settings can show, CSV export and import, watch-only wallets synced from your own Electrum server, and a wallet that follows the on-chain and Lightning balances of your own LND node.
 
-A single-user web app: an Angular + Taiga UI front end on a Node API with a SQLite database. Planned: multisig watch-only wallets, and a StartOS package.
+A single-user web app: an Angular + Taiga UI front end on a Node API with a SQLite database. Planned: multisig watch-only wallets. It also runs as a StartOS service: [stupleb/coincounter-startos](https://github.com/stupleb/coincounter-startos).
 
 ## Run with Docker
 
@@ -15,12 +15,15 @@ docker exec -it coincounter npm run password
 
 Then open port 4311 in a browser. The session cookie is marked Secure only when the request came over https, directly or through a reverse proxy that sends `X-Forwarded-Proto: https`.
 
-| Variable          | Default                        | Sets                                                                                  |
-| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
-| `PORT`            | `4311`                         | the port of the app and its API                                                       |
-| `HOST`            | `127.0.0.1`; `::` in the image | the address they listen on                                                            |
-| `DATA_DIR`        | `data`; `/data` in the image   | where the database and the password file live                                         |
-| `ELECTRUM_SERVER` | none                           | an Electrum server, as host:port over plain TCP, used in place of the one in Settings |
+| Variable            | Default                        | Sets                                                                                  |
+| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
+| `PORT`              | `4311`                         | the port of the app and its API                                                       |
+| `HOST`              | `127.0.0.1`; `::` in the image | the address they listen on                                                            |
+| `DATA_DIR`          | `data`; `/data` in the image   | where the database and the password file live                                         |
+| `ELECTRUM_SERVER`   | none                           | an Electrum server, as host:port over plain TCP, used in place of the one in Settings |
+| `LND_REST_SERVER`   | none                           | an LND node's REST interface, as host:port, used in place of the one in Settings      |
+| `LND_MACAROON_FILE` | none                           | with `LND_REST_SERVER`, the path of its `readonly.macaroon`                           |
+| `LND_TLS_CERT_FILE` | none                           | with `LND_REST_SERVER`, the path of its `tls.cert`                                    |
 
 ## Develop
 

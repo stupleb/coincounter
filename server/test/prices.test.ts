@@ -65,6 +65,7 @@ test('with fiat off, nothing is asked and no price is shown', async () => {
   await feed.refresh()
   store.saveSettings({
     fiat: true,
+    msat: false,
     currencies: ['EUR'],
     electrum: { address: '', tls: true, fingerprint: '' },
   })
@@ -77,6 +78,7 @@ test('with fiat off, nothing is asked and no price is shown', async () => {
 
   store.saveSettings({
     fiat: false,
+    msat: false,
     currencies: ['EUR'],
     electrum: { address: '', tls: true, fingerprint: '' },
   })

@@ -9,6 +9,7 @@ import {
   type BalanceFields,
   type ElectrumCheck,
   type ElectrumSettings,
+  type LndConnection,
   type MoveFields,
   type Session,
   type SettingsPage,
@@ -30,6 +31,7 @@ import { ledgerCsv } from './csv.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
 import { readCsv } from './import.ts'
+import type { NodeWatcher } from './lnd.ts'
 import type { PriceFeed } from './prices.ts'
 import { fail } from './problem.ts'
 import { feeFits, isDay } from './rules.ts'
@@ -118,6 +120,12 @@ const electrum = (body: Body): ElectrumSettings => {
   return settings
 }
 
+const lnd = (body: Body): LndConnection => ({
+  address: text(body['address'], 300),
+  macaroon: text(body['macaroon'], 10_000),
+  cert: text(body['cert'] ?? '', 20_000),
+})
+
 const id = (request: Request) =>
   whole(Number(request.params['id']), 1, Number.MAX_SAFE_INTEGER)
 
@@ -129,6 +137,7 @@ export function api(
   feed: PriceFeed,
   history: PriceHistory,
   watcher: Watcher,
+  nodes: NodeWatcher,
 ) {
   const store = new Store(db)
   const router = express.Router()
@@ -198,15 +207,26 @@ export function api(
     const fields = body(request)
     const opening = fields['balance'] ?? null
     const watch = fields['watch'] ? watching(record(fields['watch'])) : null
+    const node = flag(fields['node'] ?? false)
     const id = store.addWallet({
       ...wallet(fields),
       balance: opening === null ? null : balance(record(opening)),
       watch,
+      node,
     })
 
     if (watch) void watcher.sync(id)
+    if (node) void nodes.sync(id)
 
     response.status(201).json({ id })
+  })
+
+  router.put('/wallets/:id/node', (request, response) => {
+    const wallet = id(request)
+
+    store.followNode(wallet)
+    void nodes.sync(wallet)
+    response.status(204).end()
   })
 
   router.put('/wallets/:id/watch', (request, response) => {
@@ -218,7 +238,7 @@ export function api(
   })
 
   router.post('/wallets/:id/sync', async (request, response) => {
-    await watcher.sync(id(request))
+    await Promise.all([watcher.sync(id(request)), nodes.sync(id(request))])
     response.status(204).end()
   })
 
@@ -256,6 +276,22 @@ export function api(
     } finally {
       client.close()
     }
+  })
+
+  router.post('/lnd/check', async (_, response) => {
+    response.json(await nodes.check())
+  })
+
+  router.put('/lnd', async (request, response) => {
+    const check = await nodes.save(lnd(body(request)))
+
+    void nodes.sync()
+    response.json(check)
+  })
+
+  router.delete('/lnd', (_, response) => {
+    nodes.remove()
+    response.status(204).end()
   })
 
   router.get('/wallets/:id', (request, response) => {
@@ -342,6 +378,8 @@ export function api(
       ...settings,
       electrum: watcher.fixed ?? settings.electrum,
       electrumFixed: !!watcher.fixed,
+      lnd: nodes.settings(),
+      lndFixed: !!nodes.fixed,
     } satisfies SettingsPage)
   })
 
@@ -353,6 +391,7 @@ export function api(
 
     store.saveSettings({
       fiat: flag(fields['fiat']),
+      msat: flag(fields['msat']),
       currencies: CURRENCIES.filter(code => codes.includes(code)),
       electrum: watcher.fixed
         ? store.settings().electrum

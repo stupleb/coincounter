@@ -1,5 +1,5 @@
 import { Component, computed, inject, resource, signal } from '@angular/core'
-import { toSignal } from '@angular/core/rxjs-interop'
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop'
 import {
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -47,7 +47,7 @@ import {
   type WalletType,
   type WatchScript,
 } from '../../../../shared/api'
-import { I18n, i18nPipe } from '../i18n/i18n'
+import { I18n, i18nPipe, type i18nKey } from '../i18n/i18n'
 import { Api } from '../services/api'
 import { AMOUNT_FORMAT, Display } from '../services/display'
 import { escape } from '../utils/html'
@@ -101,11 +101,19 @@ import { SCRIPTS } from '../utils/watch-scripts'
         <input tuiSelect formControlName="type" />
         <tui-data-list-wrapper *tuiDropdown [items]="types" />
       </tui-textfield>
-      @if (!wallet?.watch) {
-        <label tuiLabel>
-          <input type="checkbox" tuiSwitch formControlName="watched" />
-          {{ 'Watch-only, from a public key' | i18n }}
-        </label>
+      @if (!wallet?.watch && !wallet?.node) {
+        @if (!node()) {
+          <label tuiLabel>
+            <input type="checkbox" tuiSwitch formControlName="watched" />
+            {{ 'Watch-only, from a public key' | i18n }}
+          </label>
+        }
+        @if (type() === 'lightning' && nodeFree.value() && !watched()) {
+          <label tuiLabel>
+            <input type="checkbox" tuiSwitch formControlName="node" />
+            {{ 'Balance from your LND node' | i18n }}
+          </label>
+        }
       }
       @if (watched()) {
         <tui-textfield>
@@ -161,7 +169,7 @@ import { SCRIPTS } from '../utils/watch-scripts'
               | i18n
           }}
         </ng-template>
-      } @else if (!wallet) {
+      } @else if (!wallet && !node()) {
         <fieldset>
           <tui-textfield>
             <label tuiLabel>{{ 'Balance' | i18n }}</label>
@@ -255,6 +263,7 @@ export class WalletDialog {
     sats: [null as number | null],
     day: [this.today],
     watched: [!!this.wallet?.watch],
+    node: [!!this.wallet?.node],
     key: [''],
     script: [this.wallet?.watch?.script ?? ('wpkh' as WatchScript)],
     gap: [this.wallet?.watch?.gap ?? GAP_LIMIT, Validators.required],
@@ -265,6 +274,30 @@ export class WalletDialog {
       initialValue: this.form.controls.watched.value,
     },
   )
+  protected readonly node = toSignal(this.form.controls.node.valueChanges, {
+    initialValue: this.form.controls.node.value,
+  })
+  protected readonly type = toSignal(this.form.controls.type.valueChanges, {
+    initialValue: this.form.controls.type.value,
+  })
+  private readonly offNode = this.form.controls.type.valueChanges
+    .pipe(takeUntilDestroyed())
+    .subscribe(type => {
+      if (type !== 'lightning') this.form.controls.node.setValue(false)
+    })
+  // Whether a node is set up that no wallet follows yet.
+  protected readonly nodeFree = resource({
+    loader: async () => {
+      const [settings, summary] = await Promise.all([
+        this.api.settings(),
+        this.api.summary(),
+      ])
+
+      return (
+        !!settings.lnd.address && !summary.wallets.some(wallet => wallet.node)
+      )
+    },
+  })
   private readonly typed = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   })
@@ -281,13 +314,16 @@ export class WalletDialog {
   private readonly converting = computed(
     () => !!this.wallet && !this.wallet.watch && this.watched(),
   )
+  private readonly following = computed(
+    () => !!this.wallet && !this.wallet.node && this.node(),
+  )
 
   protected async save() {
     tuiMarkControlAsTouchedAndValidate(this.form)
 
     if (this.form.invalid) return
 
-    const { sats, day, watched, key, script, gap, ...fields } =
+    const { sats, day, watched, node, key, script, gap, ...fields } =
       this.form.getRawValue()
     const watch = watched ? { key: key.trim(), script, gap } : null
 
@@ -297,7 +333,22 @@ export class WalletDialog {
       return
     }
 
-    if (this.converting() && !(await this.confirm())) return
+    if (
+      (this.converting() &&
+        !(await this.confirm(
+          'Watch {wallet} from the chain?',
+          'Its balances are replaced by its history from the chain.',
+          'Watch it',
+        ))) ||
+      (this.following() &&
+        !(await this.confirm(
+          'Follow your LND node with {wallet}?',
+          'Its history so far stays. From today, its balance comes from the node.',
+          'Follow it',
+        )))
+    ) {
+      return
+    }
 
     this.saving.set(true)
 
@@ -309,15 +360,17 @@ export class WalletDialog {
           await this.api.watchWallet(this.wallet.id, watch)
         }
 
+        if (this.following()) await this.api.followNode(this.wallet.id)
+
         this.context.completeWith(this.wallet.id)
       } else {
         const balance =
-          sats === null || watch
+          sats === null || watch || node
             ? null
             : { day: day.toJSON(), sats: this.display.toSats(sats), note: '' }
 
         this.context.completeWith(
-          (await this.api.addWallet({ ...fields, balance, watch })).id,
+          (await this.api.addWallet({ ...fields, balance, watch, node })).id,
         )
       }
     } catch (error) {
@@ -327,22 +380,14 @@ export class WalletDialog {
     }
   }
 
-  private confirm() {
+  private confirm(label: i18nKey, content: i18nKey, yes: i18nKey) {
     return firstValueFrom(
       this.dialogs.open<boolean>(TUI_CONFIRM, {
-        label: escape(
-          this.i18n.t('Watch {wallet} from the chain?', {
-            wallet: this.wallet?.name ?? '',
-          }),
-        ),
+        label: escape(this.i18n.t(label, { wallet: this.wallet?.name ?? '' })),
         size: 's',
         data: {
-          content: escape(
-            this.i18n.t(
-              'Its balances are replaced by its history from the chain.',
-            ),
-          ),
-          yes: this.i18n.t('Watch it'),
+          content: escape(this.i18n.t(content)),
+          yes: this.i18n.t(yes),
           no: this.i18n.t('Cancel'),
         },
       }),

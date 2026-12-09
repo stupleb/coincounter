@@ -10,12 +10,13 @@
 - **History is computed, never stored.** A `balances` row is absolute and a `moves` row is a change; `server/src/ledger.ts` turns them into balances. Don't add a stored running total.
 - **Every write to balances or moves goes through `Store.change()`**, which rolls back any write that takes a wallet below zero.
 - **A schema change is a new numbered file in `server/migrations/`.** Never edit one that has been applied.
-- **The price feed, the price history and the Electrum client are the server's only outside connections.** The first two make none while fiat is off, and the Electrum client none until the user's own server is set and a watch-only wallet exists. Anything else that would reach out needs a switch like these.
+- **The price feed, the price history, the Electrum client and the LND client are the server's only outside connections.** The first two make none while fiat is off, the Electrum client none until the user's own server is set and a watch-only wallet exists, and the LND client none until a wallet follows the node. Anything else that would reach out needs a switch like these.
 - **Watch-only wallets read only the user's own Electrum server.** An xpub reveals every address of a wallet, so never send one, or the addresses it derives, to a public server or explorer.
 - **`daily_prices` is CoinCounter's own record and is never rewritten.** Rows go in with `INSERT OR IGNORE`; no code updates or deletes them, since a lost day may no longer be available anywhere.
 - **Server error messages are i18n keys.** `fail()` accepts only keys of `web/src/app/i18n/en.ts`, so a new message goes there and into `es.ts`.
 - **The server runs as TypeScript under Node's type stripping**, with no build step: erasable syntax only, `.ts` extensions on relative imports, and `import type` for types.
 - **`npm run dev:server` pins `PORT=4311`.** Tools that start the dev server set `PORT` for the app, and the API would otherwise take the same port.
-- **The StartOS package relies on `DATA_DIR/password`, on `npm run password` reading a piped password, and on `ELECTRUM_SERVER`.** Change any of them only together with `stupleb/coincounter-startos`.
+- **The StartOS package relies on `DATA_DIR/password`, on `npm run password` reading a piped password, on `ELECTRUM_SERVER`, and on `LND_REST_SERVER`, `LND_MACAROON_FILE` and `LND_TLS_CERT_FILE`.** Change any of them only together with `stupleb/coincounter-startos`.
+- **The LND client sends the macaroon only after the node's certificate checks out, and only GETs read-only endpoints.** Never trust a certificate on first use as the Electrum client does, never add a call the read-only macaroon cannot make, and never send the macaroon on a connection opened before the check.
 - **A `vX.Y.Z` tag is a release.** Bump `version` in `package.json` first; the Image workflow then publishes `ghcr.io/stupleb/coincounter:X.Y.Z` for both architectures.
 - `npm test`, `npm run check` and `npm run build` pass before a commit.

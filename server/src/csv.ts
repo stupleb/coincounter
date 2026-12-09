@@ -44,10 +44,10 @@ const columns = (wallet: Wallet, entry: Entry) =>
         btc(entry.after),
         text(entry.other?.name ?? ''),
       ]
-    : entry.kind === 'balance'
+    : entry.kind === 'balance' || entry.kind === 'node'
       ? [
           'balance',
-          btc(entry.sats),
+          btc(entry.after),
           '',
           '',
           btc(entry.change),
@@ -81,9 +81,13 @@ export function ledgerCsv(
           text(wallet.name),
           wallet.type,
           ...columns(wallet, entry),
-          entry.kind === 'tx' ? '' : text(entry.note),
+          entry.kind === 'node'
+            ? `LND: on-chain ${btc(entry.onchain)}, Lightning ${btc(entry.lightning)}`
+            : entry.kind === 'tx'
+              ? ''
+              : text(entry.note),
           ...flags,
-          entry.kind === 'tx' ? '' : entry.added,
+          'added' in entry ? entry.added : '',
           entry.kind === 'tx' ? entry.txid : '',
         ])
       : [

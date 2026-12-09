@@ -22,6 +22,17 @@ export interface MoveRow {
   readonly created_at: string
 }
 
+export interface NodeRow {
+  readonly wallet_id: number
+  readonly day: string
+  readonly onchain: number
+  readonly lightning_msat: number
+}
+
+// The node's reading closes its day, after anything entered by hand.
+const added = (row: BalanceRow | MoveRow | NodeRow) =>
+  'created_at' in row ? row.created_at : '~'
+
 export const sent = (move: MoveRow) =>
   move.sats + (move.fee_from_amount ? 0 : move.fee_sats)
 
@@ -34,6 +45,7 @@ export function timeline(
   balances: readonly BalanceRow[],
   moves: readonly MoveRow[],
   names: ReadonlyMap<number, string>,
+  readings: readonly NodeRow[] = [],
 ): Entry[] {
   let balance = 0
 
@@ -42,13 +54,29 @@ export function timeline(
     ...moves.filter(row =>
       [row.from_wallet_id, row.to_wallet_id].includes(wallet),
     ),
+    ...readings.filter(row => row.wallet_id === wallet),
   ]
     .sort(
-      (a, b) =>
-        a.day.localeCompare(b.day) || a.created_at.localeCompare(b.created_at),
+      (a, b) => a.day.localeCompare(b.day) || added(a).localeCompare(added(b)),
     )
     .map((row): Entry => {
       const before = balance
+
+      if ('onchain' in row) {
+        const lightning = Math.floor(row.lightning_msat / 1000)
+
+        balance = row.onchain + lightning
+
+        return {
+          kind: 'node',
+          day: row.day,
+          onchain: row.onchain,
+          lightning,
+          lightningMsat: row.lightning_msat,
+          change: balance - before,
+          after: balance,
+        }
+      }
 
       if ('wallet_id' in row) {
         balance = row.sats

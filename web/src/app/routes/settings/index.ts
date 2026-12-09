@@ -12,6 +12,7 @@ import {
   TuiCell,
   TuiCheckbox,
   TuiDialogService,
+  TuiIcon,
   TuiInput,
   TuiLabel,
   TuiLoader,
@@ -19,12 +20,19 @@ import {
   TuiNotificationService,
   TuiTitle,
 } from '@taiga-ui/core'
-import { TuiButtonLoading, TuiSegmented, TuiSwitch } from '@taiga-ui/kit'
+import {
+  TuiButtonLoading,
+  TuiSegmented,
+  TuiSwitch,
+  TuiTextarea,
+  TuiTooltip,
+} from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
 import {
   CURRENCIES,
   type Currency,
   type ElectrumCheck,
+  type LndCheck,
   type SettingsPage,
 } from '../../../../../shared/api'
 import { I18n, i18nPipe } from '../../i18n/i18n'
@@ -45,13 +53,16 @@ import { IMPORT_DIALOG } from './import-dialog'
     TuiCheckbox,
     TuiForm,
     TuiHeader,
+    TuiIcon,
     TuiInput,
     TuiLabel,
     TuiLoader,
     TuiNotification,
     TuiSegmented,
     TuiSwitch,
+    TuiTextarea,
     TuiTitle,
+    TuiTooltip,
     i18nPipe,
   ],
   template: `
@@ -208,6 +219,151 @@ import { IMPORT_DIALOG } from './import-dialog'
         <tui-loader />
       }
     </section>
+    <section tuiCardLarge appearance="floating" tuiForm="m">
+      <header tuiHeader="h6">
+        <hgroup tuiTitle>
+          <h2>{{ 'LND node' | i18n }}</h2>
+          <p tuiSubtitle>
+            {{
+              'A wallet can follow the on-chain and Lightning balances of your own LND node, read with its read-only macaroon. CoinCounter connects to it only while such a wallet exists.'
+                | i18n
+            }}
+          </p>
+        </hgroup>
+      </header>
+      @if (settings.value(); as settings) {
+        @if (settings.lndFixed || settings.lnd.address) {
+          <tui-textfield>
+            <label tuiLabel>{{ 'Address' | i18n }}</label>
+            <input tuiInput [readonly]="true" [value]="settings.lnd.address" />
+          </tui-textfield>
+          @if (settings.lndFixed) {
+            <p class="note">
+              {{
+                'Set where CoinCounter is installed. On StartOS, change it with the Select Lightning Node action.'
+                  | i18n
+              }}
+            </p>
+          } @else if (settings.lnd.fingerprint) {
+            <p class="note">
+              {{
+                'Trusted certificate: {fingerprint}'
+                  | i18n: { fingerprint: settings.lnd.fingerprint }
+              }}
+            </p>
+          } @else {
+            <p class="note">
+              {{ 'Its certificate must come from a public authority.' | i18n }}
+            </p>
+          }
+        } @else {
+          <tui-textfield>
+            <label tuiLabel>{{ 'Address' | i18n }}</label>
+            <input
+              tuiInput
+              placeholder="lnd.local:8080"
+              [(ngModel)]="lndAddress"
+            />
+          </tui-textfield>
+          <tui-textfield>
+            <label tuiLabel>{{ 'Macaroon' | i18n }}</label>
+            <input
+              tuiInput
+              type="password"
+              autocomplete="off"
+              [(ngModel)]="macaroon"
+            />
+            <tui-icon [tuiTooltip]="macaroonHelp" />
+          </tui-textfield>
+          <ng-template #macaroonHelp>
+            {{
+              "LND's read-only macaroon, in hex. Where LND keeps readonly.macaroon, xxd -p -c 10000 readonly.macaroon prints it."
+                | i18n
+            }}
+          </ng-template>
+          <tui-textfield>
+            <label tuiLabel>{{ 'TLS certificate' | i18n }}</label>
+            <textarea
+              tuiTextarea
+              autocomplete="off"
+              placeholder="-----BEGIN CERTIFICATE-----"
+              [(ngModel)]="cert"
+            ></textarea>
+            <tui-icon [tuiTooltip]="certHelp" />
+          </tui-textfield>
+          <ng-template #certHelp>
+            {{
+              "The contents of LND's tls.cert. Leave it empty for a node with a certificate from a public authority, such as a hosted one."
+                | i18n
+            }}
+          </ng-template>
+        }
+        <label tuiLabel>
+          <input
+            type="checkbox"
+            tuiSwitch
+            [ngModel]="settings.msat"
+            (ngModelChange)="save({ ...settings, msat: $event })"
+          />
+          {{ 'Show Lightning amounts to the millisat' | i18n }}
+        </label>
+        @if (lndProblem()) {
+          <div tuiNotification appearance="negative">{{ lndProblem() }}</div>
+        } @else if (lndChecked(); as checked) {
+          <div tuiNotification appearance="positive">
+            {{
+              'Connected to {alias}, LND {version}, at block {height}.'
+                | i18n
+                  : {
+                      alias: checked.alias,
+                      version: checked.version,
+                      height: checked.height,
+                    }
+            }}
+            @if (!checked.mainnet) {
+              {{ 'This node follows a test network.' | i18n }}
+            }
+            @if (!checked.synced) {
+              {{ 'This node is still syncing to the chain.' | i18n }}
+            }
+          </div>
+        }
+        <footer>
+          @if (settings.lndFixed || settings.lnd.address) {
+            @if (!settings.lndFixed) {
+              <button
+                tuiButton
+                appearance="secondary"
+                type="button"
+                (click)="forgetLnd()"
+              >
+                {{ 'Remove' | i18n }}
+              </button>
+            }
+            <button
+              tuiButton
+              type="button"
+              [loading]="lndChecking()"
+              (click)="checkLnd()"
+            >
+              {{ 'Check connection' | i18n }}
+            </button>
+          } @else {
+            <button
+              tuiButton
+              type="button"
+              [disabled]="!lndAddress().trim() || !macaroon().trim()"
+              [loading]="lndChecking()"
+              (click)="connectLnd()"
+            >
+              {{ 'Check and save' | i18n }}
+            </button>
+          }
+        </footer>
+      } @else {
+        <tui-loader />
+      }
+    </section>
     <section tuiCardLarge appearance="floating">
       <header tuiHeader="h6">
         <h2 tuiTitle>{{ 'This browser' | i18n }}</h2>
@@ -331,6 +487,12 @@ export default class SettingsView {
   protected readonly checked = signal<ElectrumCheck | null>(null)
   protected readonly checking = signal(false)
   protected readonly problem = signal('')
+  protected readonly lndAddress = signal('')
+  protected readonly macaroon = signal('')
+  protected readonly cert = signal('')
+  protected readonly lndChecked = signal<LndCheck | null>(null)
+  protected readonly lndChecking = signal(false)
+  protected readonly lndProblem = signal('')
 
   protected toggle(settings: SettingsPage, code: Currency, on: boolean) {
     void this.save({
@@ -390,6 +552,55 @@ export default class SettingsView {
       ...settings,
       electrum: { address: '', tls: true, fingerprint: '' },
     })
+  }
+
+  protected checkLnd() {
+    void this.lnd(this.api.checkLnd())
+  }
+
+  // Shows how the node answered.
+  private async lnd(check: Promise<LndCheck>) {
+    this.lndChecking.set(true)
+    this.lndProblem.set('')
+
+    try {
+      this.lndChecked.set(await check)
+
+      return true
+    } catch (error) {
+      this.lndChecked.set(null)
+      this.lndProblem.set(this.i18n.explain(error))
+
+      return false
+    } finally {
+      this.lndChecking.set(false)
+    }
+  }
+
+  protected async connectLnd() {
+    if (
+      await this.lnd(
+        this.api.saveLnd({
+          address: this.lndAddress().trim(),
+          macaroon: this.macaroon().trim(),
+          cert: this.cert().trim(),
+        }),
+      )
+    ) {
+      this.lndAddress.set('')
+      this.macaroon.set('')
+      this.cert.set('')
+      this.settings.reload()
+    }
+  }
+
+  protected async forgetLnd() {
+    this.lndChecked.set(null)
+    this.lndProblem.set('')
+
+    if (await this.actions.run(() => this.api.forgetLnd())) {
+      this.settings.reload()
+    }
   }
 
   protected async save(settings: SettingsPage) {

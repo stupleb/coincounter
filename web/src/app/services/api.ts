@@ -9,6 +9,8 @@ import type {
   ElectrumCheck,
   ElectrumSettings,
   ImportPlan,
+  LndCheck,
+  LndConnection,
   MoveFields,
   NewWallet,
   Session,
@@ -88,6 +90,22 @@ export class Api {
 
   watchWallet(id: number, fields: WatchFields) {
     return this.call('PUT', `/wallets/${id}/watch`, fields)
+  }
+
+  followNode(id: number) {
+    return this.call('PUT', `/wallets/${id}/node`)
+  }
+
+  checkLnd() {
+    return this.call<LndCheck>('POST', '/lnd/check')
+  }
+
+  saveLnd(connection: LndConnection) {
+    return this.call<LndCheck>('PUT', '/lnd', connection)
+  }
+
+  forgetLnd() {
+    return this.call('DELETE', '/lnd')
   }
 
   sync(id: number) {

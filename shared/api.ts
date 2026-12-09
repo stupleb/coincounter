@@ -47,6 +47,16 @@ export interface Wallet extends WalletFields {
   readonly sats: number
   readonly updated: string | null
   readonly watch: WatchInfo | null
+  readonly node: NodeInfo | null
+}
+
+// A wallet that follows the LND node: its last reading, split between the node's on-chain wallet and its channels.
+export interface NodeInfo {
+  readonly onchain: number
+  readonly lightning: number
+  readonly lightningMsat: number
+  readonly syncedAt: string | null
+  readonly error: ErrorResponse | null
 }
 
 export interface WatchFields {
@@ -82,6 +92,7 @@ export interface BalanceFields {
 export interface NewWallet extends WalletFields {
   readonly balance: BalanceFields | null
   readonly watch: WatchFields | null
+  readonly node: boolean
 }
 
 export interface MoveFields {
@@ -121,7 +132,16 @@ export interface TxEntry extends Change {
   readonly other: { readonly id: number; readonly name: string } | null
 }
 
-export type Entry = BalanceEntry | MoveEntry | TxEntry
+// What the node held at the end of the day.
+export interface NodeEntry extends Change {
+  readonly kind: 'node'
+  readonly day: string
+  readonly onchain: number
+  readonly lightning: number
+  readonly lightningMsat: number
+}
+
+export type Entry = BalanceEntry | MoveEntry | TxEntry | NodeEntry
 
 export interface Price {
   readonly currency: Currency
@@ -167,6 +187,8 @@ export interface Summary {
 
 export interface WalletPage {
   readonly wallet: Wallet
+  // Whether Lightning amounts show their millisats.
+  readonly msat: boolean
   readonly entries: readonly Entry[]
   readonly prices: readonly Price[]
   readonly series: Series
@@ -182,6 +204,7 @@ export interface ElectrumSettings {
 
 export interface Settings {
   readonly fiat: boolean
+  readonly msat: boolean
   readonly currencies: readonly Currency[]
   readonly electrum: ElectrumSettings
 }
@@ -189,6 +212,32 @@ export interface Settings {
 export interface SettingsPage extends Settings {
   // The server came from ELECTRUM_SERVER where CoinCounter runs, so Settings cannot change it.
   readonly electrumFixed: boolean
+  readonly lnd: LndSettings
+  // The node came from LND_REST_SERVER where CoinCounter runs, so Settings cannot change it.
+  readonly lndFixed: boolean
+}
+
+export interface LndSettings {
+  // host:port of the node's REST interface, or empty for none.
+  readonly address: string
+  // The SHA-256 fingerprint of the TLS certificate entered with it; empty for none.
+  readonly fingerprint: string
+}
+
+export interface LndConnection {
+  readonly address: string
+  // A read-only macaroon in hex.
+  readonly macaroon: string
+  // The node's TLS certificate in PEM, or empty when it has one from a public authority.
+  readonly cert: string
+}
+
+export interface LndCheck {
+  readonly alias: string
+  readonly version: string
+  readonly height: number
+  readonly synced: boolean
+  readonly mainnet: boolean
 }
 
 export interface ElectrumCheck {
