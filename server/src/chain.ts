@@ -5,8 +5,9 @@ import { toDay } from '../../shared/days.ts'
 import { log, synced } from './activity.ts'
 import type { Db } from './db.ts'
 import { Electrum, serverAt, type Server } from './electrum.ts'
-import { fail, Problem } from './problem.ts'
+import { fail, Problem, reason } from './problem.ts'
 import { output, readWatch, scripthash, type Watch } from './watch.ts'
+import { logs } from './logs.ts'
 
 export interface ChainTx {
   readonly txid: string
@@ -228,6 +229,7 @@ export class Watcher {
     if (!wallets.length) return
 
     if (!server) {
+      logs.warn('electrum: no server set')
       this.fail(
         wallets,
         new Problem(400, 'Set up your Electrum server in Settings first.'),
@@ -236,24 +238,32 @@ export class Watcher {
       return
     }
 
+    const at = `${server.host}:${server.port}${server.tls ? ' (TLS)' : ''}`
+    const start = performance.now()
     let client: Electrum | null = null
 
     try {
       client = await Electrum.open(server)
 
       const mainnet = await client.mainnet()
-      let changes = false
+      let changed = 0
 
       for (const wallet of wallets) {
         try {
-          changes = (await this.update(client, wallet, mainnet)) || changes
+          if (await this.update(client, wallet, mainnet)) changed++
         } catch (error) {
+          logs.warn(`electrum: ${at}: wallet ${wallet.id}: ${reason(error)}`)
           this.fail([wallet], error)
         }
       }
 
-      if (changes) this.changed()
+      logs.info(
+        `electrum: ${at}, ${client.software}: synced in ${Math.round(performance.now() - start)} ms, wallets ${wallets.length}, changed ${changed}`,
+      )
+
+      if (changed) this.changed()
     } catch (error) {
+      logs.warn(`electrum: ${at}: ${reason(error)}`)
       this.fail(wallets, error)
     } finally {
       client?.close()
@@ -328,7 +338,7 @@ export class Watcher {
         ? { error: error.message, params: error.params }
         : { error: 'Something went wrong.' }
 
-    if (!(error instanceof Problem)) console.error('watch-only sync:', error)
+    if (!(error instanceof Problem)) logs.error('electrum:', error)
 
     for (const { id } of wallets) synced(this.db, id, problem)
   }

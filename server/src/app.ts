@@ -16,6 +16,7 @@ import type { NodeWatcher } from './lnd.ts'
 import type { Notifier } from './notify.ts'
 import type { PriceFeed } from './prices.ts'
 import { fail, Problem } from './problem.ts'
+import { logs } from './logs.ts'
 
 const CSP = [
   "default-src 'self'",
@@ -77,11 +78,18 @@ export function server(
     '/api',
     express.json({ limit: '100kb' }),
     express.text({ type: 'text/csv', limit: '5mb' }),
-    (_, response, next) => {
+    (request, response, next) => {
+      const start = performance.now()
+
       response.set('cache-control', 'no-store')
 
       if (build) response.set('x-coincounter-build', build)
 
+      response.on('finish', () =>
+        logs.debug(
+          `http: ${request.method} ${request.originalUrl} ${response.statusCode} in ${Math.round(performance.now() - start)} ms`,
+        ),
+      )
       next()
     },
     api(db, password, feed, history, watcher, nodes, notifier),
@@ -120,7 +128,7 @@ export function server(
             ? new Problem(error.status, 'Check the form and try again.')
             : new Problem(500, 'Something went wrong.')
 
-      if (problem.status === 500) console.error(error)
+      if (problem.status === 500) logs.error(error)
 
       response.status(problem.status).json({
         error: problem.message,

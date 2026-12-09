@@ -18,7 +18,8 @@ import { ENGLISH, type I18nKey } from '../../shared/i18n/en.ts'
 import SPANISH from '../../shared/i18n/es.ts'
 import { activity, log } from './activity.ts'
 import type { Db } from './db.ts'
-import { fail, Problem } from './problem.ts'
+import { fail, Problem, reason } from './problem.ts'
+import { logs } from './logs.ts'
 
 const EVERY = 10_000
 const TIMEOUT = 15_000
@@ -143,11 +144,19 @@ export class Notifier {
       fail(400, 'Enter the token BotFather gave your bot.')
     }
 
-    await this.send(
-      kind,
-      config,
-      say(fields.language)('CoinCounter can send notifications here.'),
-    )
+    try {
+      await this.send(
+        kind,
+        config,
+        say(fields.language)('CoinCounter can send notifications here.'),
+      )
+    } catch (error) {
+      logs.warn(`notify: ${kind}: test message: ${reason(error)}`)
+
+      throw error
+    }
+
+    logs.info(`notify: ${kind}: test message sent, channel saved`)
     this.db.transaction(() => {
       this.db
         .prepare(
@@ -215,7 +224,11 @@ export class Notifier {
 
       for (const event of events) {
         // A silenced wallet, or news over a day old after an outage, is passed over.
-        if (event.notify && Date.now() - Date.parse(event.at) < DAY) {
+        if (!event.notify || Date.now() - Date.parse(event.at) >= DAY) {
+          logs.debug(
+            `notify: ${kind}: passed over event ${event.id}, ${event.notify ? 'over a day old' : 'its wallet is silenced'}`,
+          )
+        } else {
           try {
             await this.send(
               kind,
@@ -230,12 +243,16 @@ export class Notifier {
               next: Math.min(pause * 2, 3_600_000),
             })
             this.outcome(kind, handled, response(unsent(error)))
+            logs.warn(
+              `notify: ${kind}: event ${event.id}: ${reason(error)}; trying again in ${pause / 1000} s`,
+            )
 
             break
           }
 
           this.waits.delete(kind)
           this.outcome(kind, event.id, null)
+          logs.info(`notify: ${kind}: sent event ${event.id}, ${event.kind}`)
         }
 
         handled = event.id

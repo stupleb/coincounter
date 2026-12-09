@@ -30,6 +30,7 @@ Then open port 4311 in a browser. The session cookie is marked Secure only when 
 | `SMTP_USER`         | none                           | with `SMTP_HOST`, the user name to sign in with, if any                               |
 | `SMTP_PASSWORD`     | none                           | with `SMTP_USER`, its password                                                        |
 | `SMTP_FROM`         | none                           | with `SMTP_HOST`, the sender's address                                                |
+| `LOG_LEVEL`         | `info`                         | the least the log keeps: `debug`, `info`, `warn` or `error`                           |
 
 ## Develop
 

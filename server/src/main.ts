@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { SMTP_SECURITY } from '../../shared/api.ts'
 import { server } from './app.ts'
 import { Password } from './auth.ts'
 import { Watcher } from './chain.ts'
+import { LEVELS, logs } from './logs.ts'
 import { dataPath, openData } from './db.ts'
 import { hostPort, serverAt } from './electrum.ts'
 import { PriceHistory } from './history.ts'
@@ -54,6 +56,11 @@ if (
   process.exit(1)
 }
 
+if (env['LOG_LEVEL'] && !LEVELS.some(level => level === env['LOG_LEVEL'])) {
+  console.error('LOG_LEVEL must be debug, info, warn or error.')
+  process.exit(1)
+}
+
 if (electrum && !serverAt(electrum)) {
   console.error('ELECTRUM_SERVER must be host:port, such as 10.0.3.1:50001.')
   process.exit(1)
@@ -91,6 +98,27 @@ server(
   nodes,
   notifier,
   browser,
-).listen(port, host, () =>
-  console.log(`CoinCounter listening on http://${host}:${port}`),
-)
+).listen(port, host, () => {
+  const { version } = JSON.parse(
+    readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+  ) as { version: string }
+  const saved = db
+    .prepare('SELECT electrum, lnd, fiat FROM settings')
+    .get() as { electrum: string; lnd: string; fiat: number }
+  const where = (fixed: string | undefined, inSettings: string) =>
+    fixed
+      ? `${fixed}, set where CoinCounter runs`
+      : inSettings
+        ? `${inSettings}, from Settings`
+        : 'none'
+
+  logs.info(
+    `CoinCounter ${version} listening on http://${host}:${port}, log level ${env['LOG_LEVEL'] ?? 'info'}`,
+  )
+  logs.info(`electrum: ${where(electrum?.address, saved.electrum)}`)
+  logs.info(`lnd: ${where(lnd?.address, saved.lnd)}`)
+  logs.info(
+    `notify: mail server ${smtp ? `${smtp.host}:${smtp.port}, set where CoinCounter runs` : 'from Settings, if any'}`,
+  )
+  logs.info(`prices: fiat values ${saved.fiat ? 'on' : 'off'}`)
+})

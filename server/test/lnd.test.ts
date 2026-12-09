@@ -19,7 +19,7 @@ import {
   readPayments,
   type Get,
 } from '../src/lnd.ts'
-import { Problem } from '../src/problem.ts'
+import { Problem, reason } from '../src/problem.ts'
 import { Store } from '../src/store.ts'
 
 const fake =
@@ -741,9 +741,17 @@ test('an answer that is not an object, or never ends', async () => {
     call({ ...node, ca: pem }, '/v1/endless'),
     /did not answer like an LND node/,
   )
+  await assert.rejects(call({ ...node, ca: pem }, '/v1/trickle', 300), error => {
+    assert.equal(
+      reason(error),
+      'CoinCounter could not reach the LND node. (no answer in 0.3 s)',
+    )
+
+    return true
+  })
   await assert.rejects(
-    call({ ...node, ca: pem }, '/v1/trickle', 300),
-    /could not reach/,
+    call({ ...node, port: 1, ca: pem }, '/v1/getinfo'),
+    error => reason(error).endsWith('(ECONNREFUSED)'),
   )
 })
 

@@ -15,7 +15,8 @@ import { toDay } from '../../shared/days.ts'
 import { log, synced } from './activity.ts'
 import type { Db } from './db.ts'
 import { hostPort, jsonObject } from './electrum.ts'
-import { fail, Problem } from './problem.ts'
+import { fail, Problem, reason } from './problem.ts'
+import { logs } from './logs.ts'
 
 export interface Node {
   readonly host: string
@@ -49,8 +50,8 @@ const MINUTE = 60_000
 // Far more than a node with thousands of UTXOs answers.
 const MAX_BODY = 16 * 1024 * 1024
 
-const unreachable = () =>
-  new Problem(502, 'CoinCounter could not reach the LND node.')
+const unreachable = (cause: unknown) =>
+  new Problem(502, 'CoinCounter could not reach the LND node.', undefined, cause)
 
 const unexpected = () =>
   new Problem(502, 'That server did not answer like an LND node.')
@@ -72,6 +73,8 @@ const msat = (amount: Amount | undefined) =>
 
 // One GET over its own TLS connection, which sends the macaroon only once the certificate checks out.
 export function call<T>(node: Node, path: string, timeout = 15_000) {
+  const start = performance.now()
+
   return new Promise<T>((resolve, reject) => {
     const socket = connect({
       host: node.host,
@@ -83,14 +86,17 @@ export function call<T>(node: Node, path: string, timeout = 15_000) {
         checkServerIdentity: () => undefined,
       }),
     })
-    const timer = setTimeout(() => stop(unreachable()), timeout)
+    const timer = setTimeout(
+      () => stop(unreachable(new Error(`no answer in ${timeout / 1000} s`))),
+      timeout,
+    )
     const stop = (problem: Problem) => {
       clearTimeout(timer)
       socket.destroy()
       reject(problem)
     }
 
-    socket.on('error', () => stop(unreachable()))
+    socket.on('error', error => stop(unreachable(error)))
     socket.once('secureConnect', () => {
       if (!socket.authorized) {
         stop(
@@ -122,10 +128,13 @@ export function call<T>(node: Node, path: string, timeout = 15_000) {
 
             if (text.length > MAX_BODY) stop(unexpected())
           })
-          response.on('error', () => stop(unreachable()))
+          response.on('error', error => stop(unreachable(error)))
           response.on('end', () => {
             clearTimeout(timer)
             socket.destroy()
+            logs.debug(
+              `lnd: GET ${path} ${response.statusCode} in ${Math.round(performance.now() - start)} ms`,
+            )
 
             const body = jsonObject(text)
 
@@ -143,7 +152,7 @@ export function call<T>(node: Node, path: string, timeout = 15_000) {
           })
         },
       )
-        .on('error', () => stop(unreachable()))
+        .on('error', error => stop(unreachable(error)))
         .end()
     })
   })
@@ -672,6 +681,7 @@ export class NodeWatcher {
       .prepare('UPDATE settings SET lnd = ?, lnd_macaroon = ?, lnd_cert = ?')
       .run(connection.address, node.macaroon, node.ca ?? '')
     log(this.db, { kind: 'lnd-saved' })
+    logs.info(`lnd: node set to ${connection.address} in Settings`)
 
     return check
   }
@@ -683,6 +693,7 @@ export class NodeWatcher {
       .prepare("UPDATE settings SET lnd = '', lnd_macaroon = '', lnd_cert = ''")
       .run()
     log(this.db, { kind: 'lnd-removed' })
+    logs.info('lnd: node removed from Settings')
   }
 
   private async ask(node: Node): Promise<LndCheck> {
@@ -756,6 +767,9 @@ export class NodeWatcher {
 
     if (!wallet) return
 
+    const at = this.fixed?.address ?? this.saved().address
+    const start = performance.now()
+
     try {
       const node = this.node()
       const get = <T>(path: string) => call<T>(node, path)
@@ -775,6 +789,10 @@ export class NodeWatcher {
         return this.record(wallet.id, onchain, lightningMsat) || !!events.length
       })()
 
+      logs.info(
+        `lnd: ${at}: read in ${Math.round(performance.now() - start)} ms, ${saved?.pubkey === cursor.pubkey ? `events ${events.length}` : 'first reading of this node'}`,
+      )
+
       if (changed) this.changed()
     } catch (error) {
       const problem: ErrorResponse =
@@ -782,7 +800,9 @@ export class NodeWatcher {
           ? { error: error.message, params: error.params }
           : { error: 'Something went wrong.' }
 
-      if (!(error instanceof Problem)) console.error('LND sync:', error)
+      logs.warn(`lnd: ${at || 'no node set'}: ${reason(error)}`)
+
+      if (!(error instanceof Problem)) logs.error('lnd:', error)
 
       synced(this.db, wallet.id, problem)
     }

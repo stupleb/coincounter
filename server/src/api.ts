@@ -49,6 +49,7 @@ import { feeFits, isDay } from './rules.ts'
 import { Electrum, serverAt } from './electrum.ts'
 import { output, readWatch } from './watch.ts'
 import { Store } from './store.ts'
+import { logs } from './logs.ts'
 
 type Body = Readonly<Record<string, unknown>>
 
@@ -292,7 +293,10 @@ export function api(
 
     failures = failures.filter(time => time > Date.now() - LOCKOUT_MS)
 
+    const from = request.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? request.ip
+
     if (failures.length >= 5) {
+      logs.warn(`auth: sign-in from ${from} refused, locked after 5 wrong passwords`)
       fail(429, 'Too many attempts. Try again in 15 minutes.')
     }
 
@@ -300,9 +304,13 @@ export function api(
     failures.push(Date.now())
 
     if (!(await password.check(String(body(request)['password'] ?? '')))) {
+      logs.warn(
+        `auth: wrong password from ${from}, ${failures.length} of 5 in 15 minutes`,
+      )
       fail(401, 'Wrong password')
     }
 
+    logs.info(`auth: signed in from ${from}`)
     failures = []
     response
       .cookie(COOKIE, startSession(db), {
