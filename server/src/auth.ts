@@ -104,13 +104,30 @@ export const sessionToken = (request: Request) =>
     .map(part => part.trim().split('='))
     .find(([name]) => name === COOKIE)?.[1]
 
-export const signedIn = (db: Db, token: string | undefined) =>
-  !!token &&
-  !!db
+export const idleMinutes = (db: Db) =>
+  db.prepare('SELECT idle_minutes FROM settings').pluck().get() as number
+
+// A session ends after the idle minutes set in Settings without a request; each request renews it.
+export function signedIn(db: Db, token: string | undefined) {
+  if (!token) return false
+
+  const hash = digest(token)
+  const idle = idleMinutes(db)
+  const found = db
     .prepare(
-      `SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ${NOW}`,
+      `SELECT 1 FROM sessions WHERE token_hash = @hash AND expires_at > ${NOW}
+       AND (@idle = 0 OR coalesce(seen_at, created_at) > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', @since))`,
     )
-    .get(digest(token))
+    .get({ hash, idle, since: `-${idle} minutes` })
+
+  if (found) {
+    db.prepare(`UPDATE sessions SET seen_at = ${NOW} WHERE token_hash = ?`).run(
+      hash,
+    )
+  }
+
+  return !!found
+}
 
 export function endSession(db: Db, token: string | undefined) {
   if (token) {

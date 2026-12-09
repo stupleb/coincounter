@@ -304,6 +304,16 @@ export const ENGLISH = {
   'Unarchive wallet': 307,
   'Its history goes with it, and every past total that counted it changes. To keep a copy, export a CSV in Settings first.': 308,
   'Add another wallet first, or unarchive one.': 309,
+  'Sign-in': 310,
+  'Every browser signed in to CoinCounter follows this. Activity in one tab keeps the others in the same browser signed in.': 311,
+  'Sign out after inactivity': 312,
+  'Signed out after {time} without activity.': 314,
+  'Never': 315,
+  '1 minute': 316,
+  '{count} minutes': 317,
+  '1 hour': 318,
+  '{count} hours': 319,
+  '1 day': 320,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

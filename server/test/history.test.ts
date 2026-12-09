@@ -200,6 +200,7 @@ test('with fiat off, nothing is asked', async () => {
   new Store(db).saveSettings({
     fiat: false,
     msat: false,
+    idleMinutes: 0,
     currencies: ['USD'],
     electrum: { address: '', tls: true, fingerprint: '' },
   })

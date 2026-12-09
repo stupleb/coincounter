@@ -29,6 +29,7 @@ import { activities, log, seen } from './activity.ts'
 import {
   COOKIE,
   endSession,
+  idleMinutes,
   SESSION_DAYS,
   sessionToken,
   signedIn,
@@ -268,9 +269,12 @@ export function api(
   let failures: number[] = []
 
   router.get('/session', (request, response) => {
+    const authenticated = signedIn(db, sessionToken(request))
+
     response.json({
       configured: password.configured,
-      authenticated: signedIn(db, sessionToken(request)),
+      authenticated,
+      idleMinutes: authenticated ? idleMinutes(db) : 0,
     } satisfies Session)
   })
 
@@ -297,7 +301,11 @@ export function api(
         path: '/',
         maxAge: SESSION_DAYS * 86_400_000,
       })
-      .json({ configured: true, authenticated: true } satisfies Session)
+      .json({
+        configured: true,
+        authenticated: true,
+        idleMinutes: idleMinutes(db),
+      } satisfies Session)
   })
 
   router.post('/logout', (request, response) => {
@@ -305,6 +313,7 @@ export function api(
     response.clearCookie(COOKIE, { path: '/' }).json({
       configured: password.configured,
       authenticated: false,
+      idleMinutes: 0,
     } satisfies Session)
   })
 
@@ -520,6 +529,7 @@ export function api(
     store.saveSettings({
       fiat: flag(fields['fiat']),
       msat: flag(fields['msat']),
+      idleMinutes: whole(fields['idleMinutes'] ?? 0, 0, 1440),
       currencies: CURRENCIES.filter(code => codes.includes(code)),
       electrum: watcher.fixed
         ? store.settings().electrum

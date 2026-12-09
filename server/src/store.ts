@@ -488,11 +488,12 @@ export class Store {
   settings(): Settings {
     const row = this.db
       .prepare(
-        'SELECT fiat, msat, electrum, electrum_tls, electrum_fingerprint FROM settings',
+        'SELECT fiat, msat, idle_minutes, electrum, electrum_tls, electrum_fingerprint FROM settings',
       )
       .get() as {
       fiat: number
       msat: number
+      idle_minutes: number
       electrum: string
       electrum_tls: number
       electrum_fingerprint: string
@@ -501,6 +502,7 @@ export class Store {
     return {
       fiat: !!row.fiat,
       msat: !!row.msat,
+      idleMinutes: row.idle_minutes,
       electrum: {
         address: row.electrum,
         tls: !!row.electrum_tls,
@@ -519,11 +521,12 @@ export class Store {
     this.db.transaction(() => {
       this.db
         .prepare(
-          'UPDATE settings SET fiat = ?, msat = ?, electrum = ?, electrum_tls = ?, electrum_fingerprint = ?',
+          'UPDATE settings SET fiat = ?, msat = ?, idle_minutes = ?, electrum = ?, electrum_tls = ?, electrum_fingerprint = ?',
         )
         .run(
           Number(settings.fiat),
           Number(settings.msat),
+          settings.idleMinutes,
           settings.electrum.address,
           Number(settings.electrum.tls),
           settings.electrum.fingerprint,

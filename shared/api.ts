@@ -41,6 +41,8 @@ export type SmtpSecurity = (typeof SMTP_SECURITY)[number]
 export interface Session {
   readonly configured: boolean
   readonly authenticated: boolean
+  // Minutes without activity before a signed-in browser signs out; 0 for never.
+  readonly idleMinutes: number
 }
 
 export interface WalletFields {
@@ -216,6 +218,8 @@ export interface ElectrumSettings {
 export interface Settings {
   readonly fiat: boolean
   readonly msat: boolean
+  // Minutes without activity before a browser is signed out; 0 for never.
+  readonly idleMinutes: number
   readonly currencies: readonly Currency[]
   readonly electrum: ElectrumSettings
 }

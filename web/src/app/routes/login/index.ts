@@ -13,6 +13,7 @@ import { TuiButtonLoading, TuiPassword } from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
 import { I18n, i18nPipe } from '../../i18n/i18n'
 import { Session } from '../../services/session'
+import { idleTime } from '../../utils/idle'
 
 @Component({
   imports: [
@@ -62,6 +63,13 @@ import { Session } from '../../services/session'
       </tui-textfield>
       @if (error()) {
         <div tuiNotification appearance="negative">{{ error() }}</div>
+      } @else if (session.idledOut(); as minutes) {
+        <div tuiNotification appearance="info">
+          {{
+            'Signed out after {time} without activity.'
+              | i18n: { time: idleTime(minutes) }
+          }}
+        </div>
       }
       <footer>
         <button tuiButton [loading]="busy()">{{ 'Sign in' | i18n }}</button>
@@ -86,6 +94,8 @@ export default class Login {
   private readonly i18n = inject(I18n)
 
   protected readonly session = inject(Session)
+  protected readonly idleTime = (minutes: number) =>
+    idleTime(this.i18n, minutes)
   protected readonly mobile = inject(WA_IS_MOBILE)
   protected readonly password = signal('')
   protected readonly busy = signal(false)

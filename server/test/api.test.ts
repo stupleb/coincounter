@@ -76,6 +76,7 @@ test('signing in', async () => {
   assert.deepEqual((await call('GET', '/session')).body, {
     configured: false,
     authenticated: false,
+    idleMinutes: 0,
   })
   assert.equal((await call('POST', '/login', { password: 'x' })).status, 503)
 

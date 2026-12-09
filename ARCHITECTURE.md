@@ -86,6 +86,8 @@ Each request opens its own TLS connection and sends the macaroon only once the n
 
 One password, set with `npm run password` (which reads a piped password too) and kept as its scrypt hash in `DATA_DIR/password`, mode 600. Setting it ends every session. Signing in sets the `coincounter_session` cookie (HttpOnly, SameSite=Strict, 30 days) holding a random token, marked Secure when the request came over https, directly or as `X-Forwarded-Proto` says. Five wrong passwords in 15 minutes lock sign-in, and the server refuses any write whose `Origin` names another host.
 
+With a time chosen for Sign out after inactivity in Settings, from 5 minutes to a day, the browser signs out once that long passes without a click, key press, scroll or touch in any of its tabs, which share the last one through `localStorage`. The server ends a session that has made no request for as long, which covers a closed tab; the app's own background requests keep an open tab's session alive, so the browser's timer is what signs it out.
+
 ## API
 
 JSON under `/api`. Every error is `{ error, params? }`, where `error` is an English message that is also a key of the app's i18n dictionaries, and `params` fills its `{placeholders}`. The summary and each wallet page carry the tracked currencies' prices, and a series for their chart: the balance at the end of each day from the first entry to today, counted the way the total is, with each tracked currency's kept close for those days and the live price for today.
