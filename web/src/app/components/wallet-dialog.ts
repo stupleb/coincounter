@@ -105,7 +105,7 @@ import { SCRIPTS } from '../utils/watch-scripts'
         @if (!node()) {
           <label tuiLabel>
             <input type="checkbox" tuiSwitch formControlName="watched" />
-            {{ 'Watch-only, from a public key' | i18n }}
+            {{ 'Watch-only, from a descriptor or public key' | i18n }}
           </label>
         }
         @if (type() === 'lightning' && nodeFree.value() && !watched()) {
@@ -117,21 +117,21 @@ import { SCRIPTS } from '../utils/watch-scripts'
       }
       @if (watched()) {
         <tui-textfield>
-          <label tuiLabel>{{ 'Public key or descriptor' | i18n }}</label>
+          <label tuiLabel>{{ 'Descriptor or public key' | i18n }}</label>
           <textarea
             tuiTextarea
             formControlName="key"
             [placeholder]="
               wallet?.watch
                 ? ('Leave empty to keep the current key.' | i18n)
-                : 'xpub…, zpub…, wpkh(…)'
+                : 'wpkh(…), sh(wpkh(…)), tr(…), xpub…, zpub…'
             "
           ></textarea>
           <tui-icon [tuiTooltip]="keyHelp" />
         </tui-textfield>
         <ng-template #keyHelp>
           {{
-            'The extended public key or output descriptor from your wallet app, usually in its account or export settings. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.'
+            'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.'
               | i18n
           }}
         </ng-template>
@@ -329,7 +329,7 @@ export class WalletDialog {
     const watch = watched ? { key: key.trim(), script, gap } : null
 
     if (watch && !watch.key && !this.wallet?.watch) {
-      this.error.set(this.i18n.t('Enter a public key or descriptor.'))
+      this.error.set(this.i18n.t('Enter a descriptor or public key.'))
 
       return
     }
