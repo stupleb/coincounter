@@ -617,6 +617,41 @@ test('a wallet kept by hand follows the node from today, a reading a day', async
   assert.throws(() => nodes.remove(), /Not allowed/)
 })
 
+test('a Lightning wallet never watches the chain, and only a Lightning wallet follows the node', () => {
+  const store = new Store(open(':memory:'))
+  const watch = {
+    key: 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs',
+    script: 'wpkh' as const,
+    gap: 20,
+  }
+  const kept = { ...wallet('Kept'), type: 'mobile' as const }
+  const mobile = store.addWallet(kept)
+  const lightning = store.addWallet(wallet('Lightning'))
+  const watched = store.addWallet({ ...kept, name: 'Watched', watch })
+
+  assert.throws(
+    () => store.addWallet({ ...wallet('Both'), watch }),
+    /can't be watch-only/,
+  )
+  assert.throws(
+    () => store.addWallet({ ...kept, name: 'Node', node: true }),
+    /Only a Lightning wallet/,
+  )
+  assert.throws(() => store.watchWallet(lightning, watch), /can't be watch-only/)
+  assert.throws(() => store.followNode(mobile), /Only a Lightning wallet/)
+  assert.throws(
+    () => store.saveWallet(watched, { ...kept, type: 'lightning' }),
+    /can't be watch-only/,
+  )
+
+  store.followNode(lightning)
+  assert.throws(
+    () => store.saveWallet(lightning, { ...kept, name: 'Lightning' }),
+    /Only a Lightning wallet/,
+  )
+  store.saveWallet(mobile, { ...kept, type: 'lightning' })
+})
+
 // The node's error for the wallet following it, once a reading has run; and that the node heard nothing.
 const silent = async (nodes: NodeWatcher, db: ReturnType<typeof open>) => {
   const id = new Store(db).addWallet({ ...wallet('Node'), node: true })

@@ -89,6 +89,16 @@ const nodeInfo = (row: WalletRow, readings: readonly NodeRow[]): NodeInfo => {
 const FOLLOWS =
   '{wallet} follows your LND node, so its balance comes from there.'
 
+const sourceFits = (type: WalletType, watched: boolean, node: boolean) => {
+  if (watched && type === 'lightning') {
+    fail(400, "A Lightning wallet can't be watch-only.")
+  }
+
+  if (node && type !== 'lightning') {
+    fail(400, 'Only a Lightning wallet can follow your LND node.')
+  }
+}
+
 interface PriceRow {
   readonly currency: Currency
   readonly price: number
@@ -232,6 +242,8 @@ export class Store {
       : null
     const node = wallet.node && !watch ? 'lnd' : null
 
+    sourceFits(wallet.type, !!watch, !!node)
+
     if (node) this.nodeFree()
 
     return this.db.transaction(() => {
@@ -262,10 +274,9 @@ export class Store {
   // Has a wallet kept by hand follow the LND node from today, keeping its history so far.
   followNode(id: number) {
     const name = this.name(id)
-    const watched = this.db
-      .prepare('SELECT watch IS NOT NULL FROM wallets WHERE id = ?')
-      .pluck()
-      .get(id)
+    const { watched, type } = this.db
+      .prepare('SELECT watch IS NOT NULL AS watched, type FROM wallets WHERE id = ?')
+      .get(id) as { watched: number; type: WalletType }
 
     if (watched) {
       fail(
@@ -277,6 +288,7 @@ export class Store {
       )
     }
 
+    sourceFits(type, false, true)
     this.nodeFree()
     this.db
       .prepare(
@@ -289,11 +301,17 @@ export class Store {
   // Starts watching a wallet kept by hand, or changes what a watched one watches.
   watchWallet(id: number, fields: WatchFields) {
     const name = this.name(id)
-    const { watch: current, node } = this.db
-      .prepare('SELECT watch, node FROM wallets WHERE id = ?')
-      .get(id) as { watch: string | null; node: string | null }
+    const {
+      watch: current,
+      node,
+      type,
+    } = this.db
+      .prepare('SELECT watch, node, type FROM wallets WHERE id = ?')
+      .get(id) as { watch: string | null; node: string | null; type: WalletType }
 
     if (node) fail(400, FOLLOWS, { wallet: name })
+
+    sourceFits(type, true, false)
 
     const descriptor = fields.key
       ? readWatch(fields.key, fields.script).descriptor
@@ -330,20 +348,24 @@ export class Store {
   }
 
   saveWallet(id: number, wallet: WalletFields) {
-    const archived = this.db
-      .prepare('SELECT archived FROM wallets WHERE id = ?')
-      .pluck()
-      .get(id)
-    const { changes } = this.db
+    const { archived, watched, node } = (this.db
+      .prepare(
+        'SELECT archived, watch IS NOT NULL AS watched, node IS NOT NULL AS node FROM wallets WHERE id = ?',
+      )
+      .get(id) ?? fail(404, 'Not found')) as {
+      archived: number
+      watched: number
+      node: number
+    }
+
+    sourceFits(wallet.type, !!watched, !!node)
+    this.db
       .prepare(
         `UPDATE wallets
          SET name = @name, type = @type, notes = @notes, archived = @archived, excluded = @excluded, notify = @notify
          WHERE id = @id`,
       )
       .run({ id, ...walletParams(wallet) })
-
-    if (!changes) fail(404, 'Not found')
-
     log(
       this.db,
       {

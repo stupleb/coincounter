@@ -325,6 +325,10 @@ export const ENGLISH = {
   '{wallet} received {amount} over Lightning.': 331,
   '{wallet} paid {amount} over Lightning.': 332,
   'Your LND node receives or sends bitcoin, or opens or closes a channel': 333,
+  "A Lightning wallet can't be watch-only.": 334,
+  'Only a Lightning wallet can follow your LND node.': 335,
+  'Balance from your LND node on this server': 336,
+  'No LND node is set up. Enter one in Settings or, on StartOS, install LND and choose it with the Select Lightning Node action.': 337,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

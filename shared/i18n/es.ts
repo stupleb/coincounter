@@ -326,4 +326,8 @@ export default {
   331: '{wallet} ha recibido {amount} por Lightning.',
   332: '{wallet} ha pagado {amount} por Lightning.',
   333: 'Tu nodo LND recibe o envía bitcoin, o abre o cierra un canal',
+  334: 'Un monedero Lightning no puede ser de solo lectura.',
+  335: 'Solo un monedero Lightning puede seguir tu nodo LND.',
+  336: 'Saldo de tu nodo LND en este servidor',
+  337: 'No hay ningún nodo LND configurado. Añade uno en Ajustes o, en StartOS, instala LND y elígelo con la acción Elegir nodo Lightning.',
 } satisfies Dictionary
