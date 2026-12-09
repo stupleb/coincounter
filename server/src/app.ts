@@ -3,6 +3,8 @@ import express, {
   type Request,
   type Response,
 } from 'express'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { ErrorResponse } from '../../shared/api.ts'
 import { api } from './api.ts'
@@ -40,6 +42,13 @@ export function server(
   browser: string | null,
 ) {
   const app = express()
+  // Tells a page left open that the app was updated under it.
+  const build =
+    browser &&
+    createHash('sha256')
+      .update(readFileSync(resolve(browser, 'index.html')))
+      .digest('hex')
+      .slice(0, 16)
 
   app.disable('x-powered-by')
 
@@ -70,6 +79,9 @@ export function server(
     express.text({ type: 'text/csv', limit: '5mb' }),
     (_, response, next) => {
       response.set('cache-control', 'no-store')
+
+      if (build) response.set('x-coincounter-build', build)
+
       next()
     },
     api(db, password, feed, history, watcher, nodes, notifier),

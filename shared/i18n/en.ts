@@ -329,6 +329,9 @@ export const ENGLISH = {
   'Only a Lightning wallet can follow your LND node.': 335,
   'Balance from your LND node on this server': 336,
   'No LND node is set up. Enter one in Settings or, on StartOS, install LND and choose it with the Select Lightning Node action.': 337,
+  'CoinCounter was updated': 338,
+  'Reload the page to use the new version.': 339,
+  'Reload': 340,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

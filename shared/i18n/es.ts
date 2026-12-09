@@ -330,4 +330,7 @@ export default {
   335: 'Solo un monedero Lightning puede seguir tu nodo LND.',
   336: 'Saldo de tu nodo LND en este servidor',
   337: 'No hay ningún nodo LND configurado. Añade uno en Ajustes o, en StartOS, instala LND y elígelo con la acción Elegir nodo Lightning.',
+  338: 'CoinCounter se ha actualizado',
+  339: 'Recarga la página para usar la nueva versión.',
+  340: 'Recargar',
 } satisfies Dictionary

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +19,7 @@ import { PriceFeed } from '../src/prices.ts'
 const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
 const db = open(':memory:')
 const password = new Password(join(dir, 'password'))
-const serve = (watcher: Watcher) =>
+const serve = (watcher: Watcher, browser: string | null = null) =>
   server(
     db,
     password,
@@ -27,7 +28,7 @@ const serve = (watcher: Watcher) =>
     watcher,
     new NodeWatcher(db),
     new Notifier(db),
-    null,
+    browser,
   ).listen(0, '127.0.0.1')
 const http = serve(new Watcher(db))
 
@@ -374,6 +375,33 @@ test('each day’s balance, priced where a price is known', async () => {
   const page = (await call('GET', `/wallets/${excluded?.id}`)).body
 
   assert.equal(page.series.sats.at(-1), excluded?.sats)
+})
+
+test('each reply names the build of the app the server serves', async () => {
+  const browser = mkdtempSync(join(dir, 'browser-'))
+
+  writeFileSync(join(browser, 'index.html'), '<!doctype html>')
+
+  const app = serve(new Watcher(db), browser)
+
+  await once(app, 'listening')
+
+  try {
+    const { port } = app.address() as AddressInfo
+
+    assert.equal(
+      (await fetch(`http://127.0.0.1:${port}/api/session`)).headers.get(
+        'x-coincounter-build',
+      ),
+      createHash('sha256').update('<!doctype html>').digest('hex').slice(0, 16),
+    )
+    assert.equal(
+      (await fetch(`${base}/session`)).headers.get('x-coincounter-build'),
+      null,
+    )
+  } finally {
+    app.close()
+  }
 })
 
 test('five wrong passwords lock sign-in', async () => {

@@ -92,7 +92,7 @@ With a time chosen for Sign out after inactivity in Settings, from 5 minutes to 
 
 ## API
 
-JSON under `/api`. Every error is `{ error, params? }`, where `error` is an English message that is also a key of the app's i18n dictionaries, and `params` fills its `{placeholders}`. The summary and each wallet page carry the tracked currencies' prices, and a series for their chart: the balance at the end of each day from the first entry to today, counted the way the total is, with each tracked currency's kept close for those days and the live price for today.
+JSON under `/api`. Where the server also serves the built app, each reply carries `X-CoinCounter-Build`, from the hash of its `index.html`; a page that sees it change offers to reload, since it still runs the app it loaded. Every error is `{ error, params? }`, where `error` is an English message that is also a key of the app's i18n dictionaries, and `params` fills its `{placeholders}`. The summary and each wallet page carry the tracked currencies' prices, and a series for their chart: the balance at the end of each day from the first entry to today, counted the way the total is, with each tracked currency's kept close for those days and the live price for today.
 
 `GET /api/export.csv` downloads every wallet's history as RFC 4180 CSV: one row per entry, oldest first within each wallet, with a move on both of its wallets' rows. Amounts are BTC with 8 decimals, text that a spreadsheet would read as a formula starts with an apostrophe, and the last column, `added`, is when the entry was added.
 

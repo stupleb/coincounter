@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http'
-import { inject, Injectable } from '@angular/core'
+import { inject, Injectable, signal } from '@angular/core'
 import { firstValueFrom } from 'rxjs'
 import type {
   ActivityPage,
@@ -31,6 +31,11 @@ import type {
 @Injectable({ providedIn: 'root' })
 export class Api {
   private readonly http = inject(HttpClient)
+  // The server's build at this page's first reply.
+  private build: string | null = null
+
+  // Whether a later reply came from another build, so this page runs an older app than the server.
+  readonly updated = signal(false)
 
   session() {
     return this.call<Session>('GET', '/session')
@@ -167,7 +172,18 @@ export class Api {
     return this.call('DELETE', `/notifications/${channel}`)
   }
 
-  private call<T = null>(method: string, path: string, body?: unknown) {
-    return firstValueFrom(this.http.request<T>(method, `/api${path}`, { body }))
+  private async call<T = null>(method: string, path: string, body?: unknown) {
+    const response = await firstValueFrom(
+      this.http.request<T>(method, `/api${path}`, { body, observe: 'response' }),
+    )
+    const build = response.headers.get('x-coincounter-build')
+
+    if (build) {
+      this.build ??= build
+
+      if (build !== this.build) this.updated.set(true)
+    }
+
+    return response.body as T
   }
 }
