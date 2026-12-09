@@ -250,7 +250,11 @@ test('refusals', async () => {
     (
       await call('PUT', '/settings', {
         ...settings,
-        electrum: { address: 'fulcrum.local:50002', tls: true, fingerprint: '' },
+        electrum: {
+          address: 'fulcrum.local:50002',
+          tls: true,
+          fingerprint: '',
+        },
       })
     ).status,
     400,

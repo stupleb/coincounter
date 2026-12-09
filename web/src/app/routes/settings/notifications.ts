@@ -22,7 +22,7 @@ import {
   TuiButtonLoading,
   TuiInputNumber,
   TuiSegmented,
-    TuiTooltip,
+  TuiTooltip,
 } from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
 import {
@@ -61,7 +61,7 @@ const NOTICE_LABELS: Record<Notice, i18nKey> = {
     TuiNotification,
     TuiNumberFormat,
     TuiSegmented,
-        TuiTitle,
+    TuiTitle,
     TuiTooltip,
     WhenPipe,
     i18nPipe,

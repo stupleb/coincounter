@@ -51,7 +51,12 @@ const MINUTE = 60_000
 const MAX_BODY = 16 * 1024 * 1024
 
 const unreachable = (cause: unknown) =>
-  new Problem(502, 'CoinCounter could not reach the LND node.', undefined, cause)
+  new Problem(
+    502,
+    'CoinCounter could not reach the LND node.',
+    undefined,
+    cause,
+  )
 
 const unexpected = () =>
   new Problem(502, 'That server did not answer like an LND node.')
@@ -287,7 +292,7 @@ const signed = (value: unknown) => {
 async function after<T>(get: Get, path: string, list: string, from: number) {
   const items: T[] = []
 
-  for (let offset = from; ; ) {
+  for (let offset = from; ;) {
     const page = await get<Record<string, unknown>>(
       `${path}&index_offset=${offset}`,
     )
@@ -397,7 +402,9 @@ export async function readPayments(get: Get, cursor: Cursor | null) {
   const circular = new Set(
     payments
       .filter(payment =>
-        payment.htlcs?.some(htlc => htlc.route?.hops?.at(-1)?.pub_key === pubkey),
+        payment.htlcs?.some(
+          htlc => htlc.route?.hops?.at(-1)?.pub_key === pubkey,
+        ),
       )
       .map(payment => payment.payment_hash),
   )
@@ -822,7 +829,10 @@ export class NodeWatcher {
       )
       .get(wallet, day) as Reading | undefined
 
-    if (before?.onchain === onchain && before.lightning_msat === lightningMsat) {
+    if (
+      before?.onchain === onchain &&
+      before.lightning_msat === lightningMsat
+    ) {
       this.db
         .prepare('DELETE FROM node_balances WHERE wallet_id = ? AND day = ?')
         .run(wallet, day)

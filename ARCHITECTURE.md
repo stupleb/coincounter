@@ -13,20 +13,20 @@
 
 One SQLite file, `coincounter.db` in `DATA_DIR`, with the password file beside it. `server/migrations/NNN-name.sql` run in order at startup, and `PRAGMA user_version` records the last one applied.
 
-| Table           | Holds                                                                                                                                                                |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table           | Holds                                                                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `wallets`       | name, type, notes, the `archived`, `excluded` and `notify` switches, a watch-only wallet's descriptor and gap limit, whether it follows the LND node and where its reading of the node's payments got to, and sync state |
-| `balances`      | what a wallet held from a given day on                                                                                                                               |
-| `moves`         | transfers between two wallets, with their fee                                                                                                                        |
-| `currencies`    | the fiat currencies on offer and which are tracked                                                                                                                   |
-| `prices`        | the latest price of a bitcoin in each currency                                                                                                                       |
-| `daily_prices`  | each currency's closing price for each UTC day, kept for good                                                                                                        |
-| `settings`      | one row: whether fiat value is shown, and the Electrum server and LND node, each with its pinned certificate                                                         |
-| `chain_txs`     | what each transaction did to a watch-only wallet, with its fee                                                                                                       |
-| `node_balances` | what the LND node held at the end of each day: on-chain in sats, in channels in millisats                                                                            |
-| `sessions`      | signed-in browsers, by the SHA-256 of their token                                                                                                                    |
-| `events`        | what happened, newest 1000: the stream, and the outbox notifications are sent from                                                                                   |
-| `channels`      | where notifications go: email, ntfy or Telegram, each with the events it takes, its language and the newest event it has handled                                     |
+| `balances`      | what a wallet held from a given day on                                                                                                                                                                                   |
+| `moves`         | transfers between two wallets, with their fee                                                                                                                                                                            |
+| `currencies`    | the fiat currencies on offer and which are tracked                                                                                                                                                                       |
+| `prices`        | the latest price of a bitcoin in each currency                                                                                                                                                                           |
+| `daily_prices`  | each currency's closing price for each UTC day, kept for good                                                                                                                                                            |
+| `settings`      | one row: whether fiat value is shown, and the Electrum server and LND node, each with its pinned certificate                                                                                                             |
+| `chain_txs`     | what each transaction did to a watch-only wallet, with its fee                                                                                                                                                           |
+| `node_balances` | what the LND node held at the end of each day: on-chain in sats, in channels in millisats                                                                                                                                |
+| `sessions`      | signed-in browsers, by the SHA-256 of their token                                                                                                                                                                        |
+| `events`        | what happened, newest 1000: the stream, and the outbox notifications are sent from                                                                                                                                       |
+| `channels`      | where notifications go: email, ntfy or Telegram, each with the events it takes, its language and the newest event it has handled                                                                                         |
 
 Amounts are whole sats in the database, the API and the ledger. The browser converts to BTC for display and input.
 

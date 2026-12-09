@@ -44,7 +44,13 @@ interface Ledger {
   readonly payments: ReturnType<typeof payment>[]
 }
 
-const tx = (tx_hash: string, amount: number, height = 0, label = '', fees = 0) => ({
+const tx = (
+  tx_hash: string,
+  amount: number,
+  height = 0,
+  label = '',
+  fees = 0,
+) => ({
   tx_hash,
   amount: String(amount),
   total_fees: String(fees),
@@ -87,10 +93,16 @@ const payment = (
 const answer = (ledger: Ledger, url: string) => {
   const { pathname, searchParams } = new URL(url, 'https://lnd')
   const number = (key: string) => Number(searchParams.get(key) ?? 0)
-  const page = <T>(items: readonly T[], at: (item: T) => string, max: number) => {
+  const page = <T>(
+    items: readonly T[],
+    at: (item: T) => string,
+    max: number,
+  ) => {
     const list = searchParams.get('reversed')
       ? items.slice(-max)
-      : items.filter(item => Number(at(item)) > number('index_offset')).slice(0, max)
+      : items
+          .filter(item => Number(at(item)) > number('index_offset'))
+          .slice(0, max)
     const last = list.at(-1)
 
     return { list, last: last ? at(last) : String(number('index_offset')) }
@@ -139,7 +151,10 @@ test('the payments of the node from its first reading on, each once', async () =
   const ledger: Ledger = {
     pubkey: 'self',
     height: 100,
-    transactions: [tx('stale', 0, 0, '0:closechannel:1'), tx('old', 70_000, 90)],
+    transactions: [
+      tx('stale', 0, 0, '0:closechannel:1'),
+      tx('old', 70_000, 90),
+    ],
     invoices: [invoice(1, 'SETTLED', 1, 9_000_000)],
     payments: [payment(1, 'SUCCEEDED', 3_000_000)],
   }
@@ -184,7 +199,12 @@ test('the payments of the node from its first reading on, each once', async () =
     events: [
       { kind: 'node-received', txid: 'in', sats: 50_000, confirmed: false },
       { kind: 'node-sent', txid: 'out', sats: 20_300, confirmed: true },
-      { kind: 'channel-opened', txid: 'open', sats: 1_000_000, confirmed: false },
+      {
+        kind: 'channel-opened',
+        txid: 'open',
+        sats: 1_000_000,
+        confirmed: false,
+      },
       { kind: 'lightning-received', sats: 5_000 },
       { kind: 'lightning-sent', sats: 2_001 },
     ],
@@ -204,7 +224,11 @@ test('the payments of the node from its first reading on, each once', async () =
   for (const confirmed of ['in', 'open']) {
     const at = ledger.transactions.findIndex(tx => tx.tx_hash === confirmed)
 
-    ledger.transactions[at] = { ...ledger.transactions[at]!, num_confirmations: 1, block_height: 102 }
+    ledger.transactions[at] = {
+      ...ledger.transactions[at]!,
+      num_confirmations: 1,
+      block_height: 102,
+    }
   }
 
   ledger.transactions.push(tx('close', 990_000, 102, '0:closechannel:2'))
@@ -269,8 +293,14 @@ test('invoices and payments over more than a page', async () => {
 
   const { events } = await readPayments(get, cursor)
 
-  assert.equal(events.filter(({ kind }) => kind === 'lightning-received').length, 2500)
-  assert.equal(events.filter(({ kind }) => kind === 'lightning-sent').length, 2500)
+  assert.equal(
+    events.filter(({ kind }) => kind === 'lightning-received').length,
+    2500,
+  )
+  assert.equal(
+    events.filter(({ kind }) => kind === 'lightning-sent').length,
+    2500,
+  )
 })
 
 test('the wallet and every channel, opening ones included', async () => {
@@ -637,7 +667,10 @@ test('a Lightning wallet never watches the chain, and only a Lightning wallet fo
     () => store.addWallet({ ...kept, name: 'Node', node: true }),
     /Only a Lightning wallet/,
   )
-  assert.throws(() => store.watchWallet(lightning, watch), /can't be watch-only/)
+  assert.throws(
+    () => store.watchWallet(lightning, watch),
+    /can't be watch-only/,
+  )
   assert.throws(() => store.followNode(mobile), /Only a Lightning wallet/)
   assert.throws(
     () => store.saveWallet(watched, { ...kept, type: 'lightning' }),
@@ -741,14 +774,17 @@ test('an answer that is not an object, or never ends', async () => {
     call({ ...node, ca: pem }, '/v1/endless'),
     /did not answer like an LND node/,
   )
-  await assert.rejects(call({ ...node, ca: pem }, '/v1/trickle', 300), error => {
-    assert.equal(
-      reason(error),
-      'CoinCounter could not reach the LND node. (no answer in 0.3 s)',
-    )
+  await assert.rejects(
+    call({ ...node, ca: pem }, '/v1/trickle', 300),
+    error => {
+      assert.equal(
+        reason(error),
+        'CoinCounter could not reach the LND node. (no answer in 0.3 s)',
+      )
 
-    return true
-  })
+      return true
+    },
+  )
   await assert.rejects(
     call({ ...node, port: 1, ca: pem }, '/v1/getinfo'),
     error => reason(error).endsWith('(ECONNREFUSED)'),
@@ -785,7 +821,11 @@ test('a payment of the node is logged after its first reading, but not a change 
     await nodes.sync()
     await nodes.sync()
     assert.deepEqual(
-      logged().map(({ kind, wallet, walletId }) => ({ kind, wallet, walletId })),
+      logged().map(({ kind, wallet, walletId }) => ({
+        kind,
+        wallet,
+        walletId,
+      })),
       [{ kind: 'node-received', wallet: 'Node', walletId: id }],
     )
 

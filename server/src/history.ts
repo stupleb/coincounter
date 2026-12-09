@@ -203,7 +203,10 @@ export class PriceHistory {
   // Keeps every currency's close for each day from the earliest entry to the last day that ended over an hour ago.
   record(now = Date.now()) {
     const count = () =>
-      this.db.prepare('SELECT count(*) FROM daily_prices').pluck().get() as number
+      this.db
+        .prepare('SELECT count(*) FROM daily_prices')
+        .pluck()
+        .get() as number
     const before = count()
 
     this.running ??= this.fill(now)

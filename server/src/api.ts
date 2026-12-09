@@ -293,10 +293,13 @@ export function api(
 
     failures = failures.filter(time => time > Date.now() - LOCKOUT_MS)
 
-    const from = request.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? request.ip
+    const from =
+      request.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? request.ip
 
     if (failures.length >= 5) {
-      logs.warn(`auth: sign-in from ${from} refused, locked after 5 wrong passwords`)
+      logs.warn(
+        `auth: sign-in from ${from} refused, locked after 5 wrong passwords`,
+      )
       fail(429, 'Too many attempts. Try again in 15 minutes.')
     }
 

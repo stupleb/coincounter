@@ -275,7 +275,9 @@ export class Store {
   followNode(id: number) {
     const name = this.name(id)
     const { watched, type } = this.db
-      .prepare('SELECT watch IS NOT NULL AS watched, type FROM wallets WHERE id = ?')
+      .prepare(
+        'SELECT watch IS NOT NULL AS watched, type FROM wallets WHERE id = ?',
+      )
       .get(id) as { watched: number; type: WalletType }
 
     if (watched) {
@@ -307,7 +309,11 @@ export class Store {
       type,
     } = this.db
       .prepare('SELECT watch, node, type FROM wallets WHERE id = ?')
-      .get(id) as { watch: string | null; node: string | null; type: WalletType }
+      .get(id) as {
+      watch: string | null
+      node: string | null
+      type: WalletType
+    }
 
     if (node) fail(400, FOLLOWS, { wallet: name })
 

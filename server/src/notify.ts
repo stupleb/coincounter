@@ -49,14 +49,12 @@ const group = (digits: number, separator: string) =>
   String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, separator)
 
 // Bitcoin to 8 places, as the app shows it in that language.
-const btc =
-  (language: Language) =>
-  (sats: number) => {
-    const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
-    const fraction = sats % 1e8
+const btc = (language: Language) => (sats: number) => {
+  const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
+  const fraction = sats % 1e8
 
-    return `${group((sats - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
-  }
+  return `${group((sats - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
+}
 
 const isKey = (text: string): text is I18nKey => text in ENGLISH
 
@@ -393,7 +391,8 @@ const destination = (kind: Channel, config: ChannelConfigs[Channel]) => {
     return (config as ChannelConfigs['ntfy']).server.replace(/\/+$/, '')
   }
 
-  const smtp = kind === 'email' ? (config as ChannelConfigs['email']).smtp : null
+  const smtp =
+    kind === 'email' ? (config as ChannelConfigs['email']).smtp : null
 
   return smtp
     ? JSON.stringify([smtp.host, smtp.port, smtp.security, smtp.user])

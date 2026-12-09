@@ -174,7 +174,10 @@ export class Api {
 
   private async call<T = null>(method: string, path: string, body?: unknown) {
     const response = await firstValueFrom(
-      this.http.request<T>(method, `/api${path}`, { body, observe: 'response' }),
+      this.http.request<T>(method, `/api${path}`, {
+        body,
+        observe: 'response',
+      }),
     )
     const build = response.headers.get('x-coincounter-build')
 

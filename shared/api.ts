@@ -273,11 +273,7 @@ export type ActivityDetail =
   | {
       // A channel opened counts its capacity.
       readonly kind:
-        | 'received'
-        | 'sent'
-        | 'node-received'
-        | 'node-sent'
-        | 'channel-opened'
+        'received' | 'sent' | 'node-received' | 'node-sent' | 'channel-opened'
       readonly txid: string
       readonly sats: number
       readonly confirmed: boolean
