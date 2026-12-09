@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { logs } from './logs.ts'
 
 const MIGRATIONS = new URL('../migrations/', import.meta.url)
 
@@ -13,11 +14,16 @@ export const dataPath = (name: string) => join(DATA_DIR, name)
 export function openData() {
   mkdirSync(DATA_DIR, { recursive: true })
 
-  return open(dataPath('coincounter.db'))
+  return open(dataPath('coincounter.db'), name =>
+    logs.info(`database: applied ${name}`),
+  )
 }
 
 // Applies every migration numbered above the database's user_version.
-export function open(file: string): Db {
+export function open(
+  file: string,
+  applied: (migration: string) => void = () => {},
+): Db {
   const db = new Database(file)
   const version = Number(db.pragma('user_version', { simple: true }))
 
@@ -32,6 +38,7 @@ export function open(file: string): Db {
         db.exec(readFileSync(new URL(name, MIGRATIONS), 'utf8'))
         db.pragma(`user_version = ${number}`)
       })()
+      applied(name)
     }
   }
 

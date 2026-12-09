@@ -102,16 +102,44 @@ import { SCRIPTS } from '../utils/watch-scripts'
         <tui-data-list-wrapper *tuiDropdown [items]="types" />
       </tui-textfield>
       @if (!wallet?.watch && !wallet?.node) {
-        @if (!node()) {
+        @if (type() !== 'lightning') {
           <label tuiLabel>
             <input type="checkbox" tuiSwitch formControlName="watched" />
             {{ 'Watch-only, from a descriptor or public key' | i18n }}
           </label>
-        }
-        @if (type() === 'lightning' && nodeFree.value() && !watched()) {
+        } @else if (lnd.error()) {
+          <tui-error [error]="i18n.explain(lnd.error())" />
+        } @else if (lnd.hasValue()) {
+          @let source = lnd.value();
           <label tuiLabel>
-            <input type="checkbox" tuiSwitch formControlName="node" />
-            {{ 'Balance from your LND node' | i18n }}
+            @if (source.address && source.follower === null) {
+              <input type="checkbox" tuiSwitch formControlName="node" />
+            } @else {
+              <input type="checkbox" tuiSwitch disabled />
+            }
+            <span tuiTitle>
+              {{
+                (source.fixed
+                  ? 'Balance from your LND node on this server'
+                  : 'Balance from your LND node'
+                ) | i18n
+              }}
+              @if (!source.address) {
+                <span tuiSubtitle>
+                  {{
+                    'No LND node is set up. Enter one in Settings or, on StartOS, install LND and choose it with the Select Lightning Node action.'
+                      | i18n
+                  }}
+                </span>
+              } @else if (source.follower !== null) {
+                <span tuiSubtitle>
+                  {{
+                    '{wallet} already follows your LND node.'
+                      | i18n: { wallet: source.follower }
+                  }}
+                </span>
+              }
+            </span>
           </label>
         }
       }
@@ -241,7 +269,9 @@ export class WalletDialog {
   protected readonly wallet = this.context.data
   protected readonly display = inject(Display)
   protected readonly mobile = inject(WA_IS_MOBILE)
-  protected readonly types = WALLET_TYPES
+  protected readonly types = this.wallet?.watch
+    ? WALLET_TYPES.filter(type => type !== 'lightning')
+    : WALLET_TYPES
   protected readonly scripts = WATCH_SCRIPTS
   protected readonly genesis = GENESIS
   protected readonly today = TuiDay.currentLocal()
@@ -256,7 +286,14 @@ export class WalletDialog {
       this.wallet?.name ?? '',
       [Validators.required, Validators.maxLength(NAME_LENGTH)],
     ],
-    type: [this.wallet?.type ?? ('hardware' as WalletType)],
+    type: [
+      {
+        value: (this.wallet?.node
+          ? 'lightning'
+          : (this.wallet?.type ?? 'hardware')) as WalletType,
+        disabled: !!this.wallet?.node,
+      },
+    ],
     notes: [this.wallet?.notes ?? '', Validators.maxLength(NOTE_LENGTH)],
     excluded: [this.wallet?.excluded ?? false],
     archived: [this.wallet?.archived ?? false],
@@ -281,22 +318,27 @@ export class WalletDialog {
   protected readonly type = toSignal(this.form.controls.type.valueChanges, {
     initialValue: this.form.controls.type.value,
   })
-  private readonly offNode = this.form.controls.type.valueChanges
+  private readonly oneSource = this.form.controls.type.valueChanges
     .pipe(takeUntilDestroyed())
-    .subscribe(type => {
-      if (type !== 'lightning') this.form.controls.node.setValue(false)
-    })
-  // Whether a node is set up that no wallet follows yet.
-  protected readonly nodeFree = resource({
+    .subscribe(type =>
+      this.form.controls[type === 'lightning' ? 'watched' : 'node'].setValue(
+        false,
+      ),
+    )
+  // Read again each time Lightning is chosen.
+  protected readonly lnd = resource({
+    params: () => this.type() === 'lightning' || undefined,
     loader: async () => {
       const [settings, summary] = await Promise.all([
         this.api.settings(),
         this.api.summary(),
       ])
 
-      return (
-        !!settings.lnd.address && !summary.wallets.some(wallet => wallet.node)
-      )
+      return {
+        address: !!settings.lnd.address,
+        fixed: settings.lndFixed,
+        follower: summary.wallets.find(wallet => wallet.node)?.name ?? null,
+      }
     },
   })
   private readonly typed = toSignal(this.form.valueChanges, {

@@ -22,7 +22,6 @@ import {
   TuiButtonLoading,
   TuiInputNumber,
   TuiSegmented,
-  TuiSwitch,
   TuiTooltip,
 } from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
@@ -40,7 +39,7 @@ import { Api } from '../../services/api'
 
 const NOTICE_LABELS: Record<Notice, i18nKey> = {
   chain: 'A watch-only wallet receives or sends bitcoin',
-  node: 'The balance of your LND node changes',
+  node: 'Your LND node receives or sends bitcoin, or opens or closes a channel',
   sync: 'A wallet has not synced for 10 minutes',
 }
 
@@ -62,7 +61,6 @@ const NOTICE_LABELS: Record<Notice, i18nKey> = {
     TuiNotification,
     TuiNumberFormat,
     TuiSegmented,
-    TuiSwitch,
     TuiTitle,
     TuiTooltip,
     WhenPipe,

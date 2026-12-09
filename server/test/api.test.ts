@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +19,7 @@ import { PriceFeed } from '../src/prices.ts'
 const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
 const db = open(':memory:')
 const password = new Password(join(dir, 'password'))
-const serve = (watcher: Watcher) =>
+const serve = (watcher: Watcher, browser: string | null = null) =>
   server(
     db,
     password,
@@ -27,7 +28,7 @@ const serve = (watcher: Watcher) =>
     watcher,
     new NodeWatcher(db),
     new Notifier(db),
-    null,
+    browser,
   ).listen(0, '127.0.0.1')
 const http = serve(new Watcher(db))
 
@@ -242,6 +243,22 @@ test('refusals', async () => {
     400,
   )
   assert.equal((await call('GET', '/wallets/999')).status, 404)
+
+  const settings = (await call('GET', '/settings')).body
+
+  assert.equal(
+    (
+      await call('PUT', '/settings', {
+        ...settings,
+        electrum: {
+          address: 'fulcrum.local:50002',
+          tls: true,
+          fingerprint: '',
+        },
+      })
+    ).status,
+    400,
+  )
 })
 
 test('exporting every wallet as CSV', async () => {
@@ -376,11 +393,45 @@ test('each day’s balance, priced where a price is known', async () => {
   assert.equal(page.series.sats.at(-1), excluded?.sats)
 })
 
-test('five wrong passwords lock sign-in', async () => {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await call('POST', '/login', { password: 'wrong' })
-  }
+test('each reply names the build of the app the server serves', async () => {
+  const browser = mkdtempSync(join(dir, 'browser-'))
 
+  writeFileSync(join(browser, 'index.html'), '<!doctype html>')
+
+  const app = serve(new Watcher(db), browser)
+
+  await once(app, 'listening')
+
+  try {
+    const { port } = app.address() as AddressInfo
+
+    assert.equal(
+      (await fetch(`http://127.0.0.1:${port}/api/session`)).headers.get(
+        'x-coincounter-build',
+      ),
+      createHash('sha256').update('<!doctype html>').digest('hex').slice(0, 16),
+    )
+    assert.equal(
+      (await fetch(`${base}/session`)).headers.get('x-coincounter-build'),
+      null,
+    )
+  } finally {
+    app.close()
+  }
+})
+
+test('five wrong passwords lock sign-in, sent at once or not', async () => {
+  const statuses = await Promise.all(
+    Array.from(
+      { length: 8 },
+      async () => (await call('POST', '/login', { password: 'wrong' })).status,
+    ),
+  )
+
+  assert.deepEqual(
+    statuses.toSorted(),
+    [401, 401, 401, 401, 401, 429, 429, 429],
+  )
   assert.equal(
     (await call('POST', '/login', { password: 'correct horse' })).status,
     429,

@@ -18,7 +18,12 @@ import { Api } from '../services/api'
 const ICONS: Partial<Record<Activity['kind'], string>> = {
   received: '@tui.arrow-down-left',
   sent: '@tui.arrow-up-right',
-  node: '@tui.zap',
+  'node-received': '@tui.arrow-down-left',
+  'node-sent': '@tui.arrow-up-right',
+  'channel-opened': '@tui.link',
+  'channel-closed': '@tui.unlink',
+  'lightning-received': '@tui.zap',
+  'lightning-sent': '@tui.zap',
   'sync-failed': '@tui.triangle-alert',
   'sync-restored': '@tui.refresh-cw',
   'wallet-archived': '@tui.archive',

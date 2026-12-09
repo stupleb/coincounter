@@ -1,5 +1,6 @@
 import type { Currency } from '../../shared/api.ts'
 import type { Db } from './db.ts'
+import { logs } from './logs.ts'
 
 type Quotes = Partial<Record<Currency, number>>
 
@@ -192,6 +193,7 @@ export class PriceFeed {
   }
 
   private async fetch() {
+    const start = performance.now()
     const tracked = this.db
       .prepare(
         'SELECT code FROM currencies, settings WHERE tracked = 1 AND fiat = 1 ORDER BY position',
@@ -205,12 +207,15 @@ export class PriceFeed {
         )
 
         try {
-          return {
-            source: source.name,
-            quotes: currencies.length ? await source.quote(currencies) : {},
-          }
+          const quotes = currencies.length ? await source.quote(currencies) : {}
+
+          logs.debug(
+            `prices: ${source.name}: ${Object.keys(quotes).length} of ${currencies.length} currencies`,
+          )
+
+          return { source: source.name, quotes }
         } catch (error) {
-          console.warn(`prices: ${source.name}: ${String(error)}`)
+          logs.warn(`prices: ${source.name}: ${String(error)}`)
 
           return { source: source.name, quotes: {} as Quotes }
         }
@@ -223,6 +228,7 @@ export class PriceFeed {
        SET price = excluded.price, sources = excluded.sources, fetched_at = excluded.fetched_at`,
     )
     const at = new Date().toISOString()
+    let priced = 0
 
     this.db.transaction(() => {
       for (const currency of tracked) {
@@ -233,6 +239,7 @@ export class PriceFeed {
         })
 
         if (quotes.length) {
+          priced++
           save.run({
             currency,
             price: median(quotes.map(quote => quote.price)),
@@ -242,5 +249,11 @@ export class PriceFeed {
         }
       }
     })()
+
+    if (tracked.length) {
+      logs.info(
+        `prices: refreshed ${priced} of ${tracked.length} currencies in ${Math.round(performance.now() - start)} ms`,
+      )
+    }
   }
 }

@@ -278,15 +278,10 @@ test('events go to the channels that take them, but not for a silenced wallet', 
   log(db, { kind: 'sent', txid, sats: 1000, confirmed: true }, quiet)
   log(
     db,
-    {
-      kind: 'node',
-      onchain: 0,
-      lightningMsat: 2_000_000,
-      onchainChange: 0,
-      lightningMsatChange: 1_000_000,
-    },
+    { kind: 'channel-opened', txid, sats: 2_000_000, confirmed: true },
     loud,
   )
+  log(db, { kind: 'lightning-received', sats: 1000 }, loud)
   log(db, { kind: 'settings' })
   await notifier.deliver()
 
@@ -301,7 +296,14 @@ test('events go to the channels that take them, but not for a silenced wallet', 
         `/bot${TOKEN}/sendMessage`,
         JSON.stringify({
           chat_id: '42',
-          text: 'Vault: en cadena 0,00000000 BTC (0,00000000 BTC), Lightning 0,00002000 BTC (+0,00001000 BTC).',
+          text: `Vault ha abierto un canal de 0,02000000 BTC.\nTransacción ${txid}`,
+        }),
+      ],
+      [
+        `/bot${TOKEN}/sendMessage`,
+        JSON.stringify({
+          chat_id: '42',
+          text: 'Vault ha recibido 0,00001000 BTC por Lightning.',
         }),
       ],
     ],

@@ -1,10 +1,11 @@
-import { Component, inject } from '@angular/core'
+import { Component, DOCUMENT, inject } from '@angular/core'
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
-import { TuiButton, TuiIcon } from '@taiga-ui/core'
+import { TuiButton, TuiIcon, TuiNotification, TuiTitle } from '@taiga-ui/core'
 import { TuiTabs } from '@taiga-ui/kit'
 import { TuiNavigation } from '@taiga-ui/layout'
 import { ActivityBell } from './components/activity'
 import { i18nPipe } from './i18n/i18n'
+import { Api } from './services/api'
 import { Display } from './services/display'
 import { Session } from './services/session'
 
@@ -17,7 +18,9 @@ import { Session } from './services/session'
     TuiButton,
     TuiIcon,
     TuiNavigation,
+    TuiNotification,
     TuiTabs,
+    TuiTitle,
     i18nPipe,
   ],
   template: `
@@ -54,7 +57,29 @@ import { Session } from './services/session'
         {{ 'Sign out' | i18n }}
       </button>
     </header>
-    <main><router-outlet /></main>
+    <main>
+      @if (api.updated()) {
+        <div tuiNotification appearance="info">
+          <div tuiTitle>
+            {{ 'CoinCounter was updated' | i18n }}
+            <div tuiSubtitle>
+              {{ 'Reload the page to use the new version.' | i18n }}
+            </div>
+            <div>
+              <button
+                tuiButton
+                size="s"
+                type="button"
+                (click)="location.reload()"
+              >
+                {{ 'Reload' | i18n }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+      <router-outlet />
+    </main>
   `,
   styles: `
     [tuiNavigationLogo] {
@@ -77,6 +102,8 @@ import { Session } from './services/session'
   `,
 })
 export class Shell {
+  protected readonly api = inject(Api)
+  protected readonly location = inject(DOCUMENT).location
   protected readonly display = inject(Display)
   protected readonly session = inject(Session)
 }

@@ -49,6 +49,7 @@ import { feeFits, isDay } from './rules.ts'
 import { Electrum, serverAt } from './electrum.ts'
 import { output, readWatch } from './watch.ts'
 import { Store } from './store.ts'
+import { logs } from './logs.ts'
 
 type Body = Readonly<Record<string, unknown>>
 
@@ -130,6 +131,15 @@ const electrum = (body: Body): ElectrumSettings => {
   }
 
   return settings
+}
+
+// A TLS server is saved only with the certificate its check found.
+const pinned = (body: Body) => {
+  const settings = electrum(body)
+
+  return settings.tls && settings.address && !settings.fingerprint
+    ? invalid()
+    : settings
 }
 
 const lnd = (body: Body): LndConnection => ({
@@ -283,15 +293,27 @@ export function api(
 
     failures = failures.filter(time => time > Date.now() - LOCKOUT_MS)
 
+    const from =
+      request.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? request.ip
+
     if (failures.length >= 5) {
+      logs.warn(
+        `auth: sign-in from ${from} refused, locked after 5 wrong passwords`,
+      )
       fail(429, 'Too many attempts. Try again in 15 minutes.')
     }
 
+    // Counted before the slow check, so guesses sent at once share the limit.
+    failures.push(Date.now())
+
     if (!(await password.check(String(body(request)['password'] ?? '')))) {
-      failures.push(Date.now())
+      logs.warn(
+        `auth: wrong password from ${from}, ${failures.length} of 5 in 15 minutes`,
+      )
       fail(401, 'Wrong password')
     }
 
+    logs.info(`auth: signed in from ${from}`)
     failures = []
     response
       .cookie(COOKIE, startSession(db), {
@@ -533,7 +555,7 @@ export function api(
       currencies: CURRENCIES.filter(code => codes.includes(code)),
       electrum: watcher.fixed
         ? store.settings().electrum
-        : electrum(record(fields['electrum'])),
+        : pinned(record(fields['electrum'])),
     })
     void feed.refresh()
     void watcher.sync()

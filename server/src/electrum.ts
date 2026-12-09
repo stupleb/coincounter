@@ -1,6 +1,7 @@
 import { isIP, connect as plain, type Socket } from 'node:net'
 import { connect as secure, type TLSSocket } from 'node:tls'
 import type { ElectrumSettings } from '../../shared/api.ts'
+import { logs } from './logs.ts'
 import { fail, Problem } from './problem.ts'
 
 export interface Server {
@@ -41,8 +42,15 @@ const MAINNET =
 // Far more than the longest history or transaction a server sends.
 const MAX_LINE = 32 * 1024 * 1024
 
-const unreachable = () =>
-  new Problem(502, 'CoinCounter could not reach the Electrum server.')
+const unreachable = (cause?: unknown) =>
+  new Problem(
+    502,
+    'CoinCounter could not reach the Electrum server.',
+    undefined,
+    cause,
+  )
+
+const silent = (seconds: number) => new Error(`no answer in ${seconds} s`)
 
 // The JSON object in text, or null when it holds anything else.
 export const jsonObject = (text: string) => {
@@ -74,8 +82,8 @@ export class Electrum {
     this.fingerprint = fingerprint
     socket.setEncoding('utf8')
     socket.on('data', (chunk: string) => this.read(chunk))
-    socket.on('close', () => this.drop(unreachable()))
-    socket.on('error', () => this.drop(unreachable()))
+    socket.on('close', () => this.drop(unreachable(new Error('closed'))))
+    socket.on('error', error => this.drop(unreachable(error)))
   }
 
   static async open(server: Server, timeout = 15_000): Promise<Electrum> {
@@ -90,16 +98,16 @@ export class Electrum {
         : plain({ host: server.host, port: server.port })
       const timer = setTimeout(() => {
         connection.destroy()
-        reject(unreachable())
+        reject(unreachable(silent(timeout / 1000)))
       }, timeout)
 
       connection.once(server.tls ? 'secureConnect' : 'connect', () => {
         clearTimeout(timer)
         resolve(connection)
       })
-      connection.once('error', () => {
+      connection.once('error', error => {
         clearTimeout(timer)
-        reject(unreachable())
+        reject(unreachable(error))
       })
     })
     const fingerprint = server.tls
@@ -143,12 +151,17 @@ export class Electrum {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id)
-        reject(unreachable())
+        reject(unreachable(silent(timeout / 1000)))
       }, timeout)
+
+      const start = performance.now()
 
       this.waiting.set(id, {
         resolve: value => {
           clearTimeout(timer)
+          logs.debug(
+            `electrum: ${method} in ${Math.round(performance.now() - start)} ms`,
+          )
           resolve(value as T)
         },
         reject: error => {

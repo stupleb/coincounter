@@ -18,7 +18,8 @@ import { ENGLISH, type I18nKey } from '../../shared/i18n/en.ts'
 import SPANISH from '../../shared/i18n/es.ts'
 import { activity, log } from './activity.ts'
 import type { Db } from './db.ts'
-import { fail, Problem } from './problem.ts'
+import { fail, Problem, reason } from './problem.ts'
+import { logs } from './logs.ts'
 
 const EVERY = 10_000
 const TIMEOUT = 15_000
@@ -48,16 +49,12 @@ const group = (digits: number, separator: string) =>
   String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, separator)
 
 // Bitcoin to 8 places, as the app shows it in that language.
-const btc =
-  (language: Language) =>
-  (sats: number, signed = false) => {
-    const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
-    const size = Math.abs(sats)
-    const fraction = size % 1e8
-    const sign = sats < 0 ? '−' : signed && sats > 0 ? '+' : ''
+const btc = (language: Language) => (sats: number) => {
+  const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
+  const fraction = sats % 1e8
 
-    return `${sign}${group((size - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
-  }
+  return `${group((sats - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
+}
 
 const isKey = (text: string): text is I18nKey => text in ENGLISH
 
@@ -71,7 +68,7 @@ export function message(
     t(isKey(error) ? error : 'Something went wrong.', params),
   )
 
-  return detail.kind === 'received' || detail.kind === 'sent'
+  return 'txid' in detail
     ? `${text}\n${t('Transaction {txid}', { txid: detail.txid })}`
     : text
 }
@@ -145,11 +142,19 @@ export class Notifier {
       fail(400, 'Enter the token BotFather gave your bot.')
     }
 
-    await this.send(
-      kind,
-      config,
-      say(fields.language)('CoinCounter can send notifications here.'),
-    )
+    try {
+      await this.send(
+        kind,
+        config,
+        say(fields.language)('CoinCounter can send notifications here.'),
+      )
+    } catch (error) {
+      logs.warn(`notify: ${kind}: test message: ${reason(error)}`)
+
+      throw error
+    }
+
+    logs.info(`notify: ${kind}: test message sent, channel saved`)
     this.db.transaction(() => {
       this.db
         .prepare(
@@ -217,7 +222,11 @@ export class Notifier {
 
       for (const event of events) {
         // A silenced wallet, or news over a day old after an outage, is passed over.
-        if (event.notify && Date.now() - Date.parse(event.at) < DAY) {
+        if (!event.notify || Date.now() - Date.parse(event.at) >= DAY) {
+          logs.debug(
+            `notify: ${kind}: passed over event ${event.id}, ${event.notify ? 'over a day old' : 'its wallet is silenced'}`,
+          )
+        } else {
           try {
             await this.send(
               kind,
@@ -232,12 +241,16 @@ export class Notifier {
               next: Math.min(pause * 2, 3_600_000),
             })
             this.outcome(kind, handled, response(unsent(error)))
+            logs.warn(
+              `notify: ${kind}: event ${event.id}: ${reason(error)}; trying again in ${pause / 1000} s`,
+            )
 
             break
           }
 
           this.waits.delete(kind)
           this.outcome(kind, event.id, null)
+          logs.info(`notify: ${kind}: sent event ${event.id}, ${event.kind}`)
         }
 
         handled = event.id
@@ -372,16 +385,19 @@ const secretOf = (kind: Channel, config: ChannelConfigs[Channel]) =>
     ? ((config as ChannelConfigs['email']).smtp?.password ?? '')
     : (config as ChannelConfigs['ntfy' | 'telegram']).token
 
-// Where a channel's secret is sent: the ntfy server, or the mail server and user.
-const destination = (kind: Channel, config: ChannelConfigs[Channel]) =>
-  kind === 'email'
-    ? JSON.stringify([
-        (config as ChannelConfigs['email']).smtp?.host,
-        (config as ChannelConfigs['email']).smtp?.user,
-      ])
-    : kind === 'ntfy'
-      ? (config as ChannelConfigs['ntfy']).server.replace(/\/+$/, '')
-      : ''
+// Where a channel's secret is sent, and how: the ntfy server, or the mail server, its port and security, and the user.
+const destination = (kind: Channel, config: ChannelConfigs[Channel]) => {
+  if (kind === 'ntfy') {
+    return (config as ChannelConfigs['ntfy']).server.replace(/\/+$/, '')
+  }
+
+  const smtp =
+    kind === 'email' ? (config as ChannelConfigs['email']).smtp : null
+
+  return smtp
+    ? JSON.stringify([smtp.host, smtp.port, smtp.security, smtp.user])
+    : ''
+}
 
 // The config with its secret replaced: by `secret`, or when left empty by the saved one if it goes to the same place.
 function withSecret<C extends Channel>(

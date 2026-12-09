@@ -2,6 +2,7 @@ import { CURRENCIES, type Currency } from '../../shared/api.ts'
 import { after, DAY, toDay } from '../../shared/days.ts'
 import type { Db } from './db.ts'
 import { get, median } from './prices.ts'
+import { logs } from './logs.ts'
 
 const HOUR = 3_600_000
 
@@ -201,8 +202,20 @@ export class PriceHistory {
 
   // Keeps every currency's close for each day from the earliest entry to the last day that ended over an hour ago.
   record(now = Date.now()) {
+    const count = () =>
+      this.db
+        .prepare('SELECT count(*) FROM daily_prices')
+        .pluck()
+        .get() as number
+    const before = count()
+
     this.running ??= this.fill(now)
-      .catch(error => console.error('price history:', error))
+      .then(() => {
+        const kept = count() - before
+
+        if (kept) logs.info(`price history: kept ${kept} new daily prices`)
+      })
+      .catch(error => logs.error('price history:', error))
       .finally(() => {
         this.running = null
       })
@@ -266,7 +279,7 @@ export class PriceHistory {
             }
           } catch (error) {
             failed.add(currency)
-            console.warn(
+            logs.warn(
               `price history: ${history.name} ${currency}: ${String(error)}`,
             )
           }
