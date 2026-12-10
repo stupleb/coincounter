@@ -148,7 +148,6 @@ export const ENGLISH = {
   'Import': 149,
   'Line {line}: {message}': 150,
   'The file was imported.': 151,
-  'CoinCounter can only watch an xpub, ypub or zpub, or a single-key descriptor.': 152,
   'That key is mistyped or incomplete.': 153,
   'That is a private key. CoinCounter only needs the public one, such as an xpub.': 154,
   'CoinCounter could not reach the Electrum server.': 155,
@@ -193,7 +192,6 @@ export const ENGLISH = {
   'Sent': 194,
   'Its transactions appear here once they confirm.': 195,
   'watch-only': 196,
-  'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.': 197,
   'How many unused addresses in a row CoinCounter checks before it stops looking. 20 suits most wallets; raise it if payments are missing, such as after handing out many addresses that were never paid.': 198,
   'Set where CoinCounter is installed. On StartOS, change it with the Select Electrum Server action.': 199,
   'Check connection': 200,
@@ -332,6 +330,14 @@ export const ENGLISH = {
   'CoinCounter was updated': 338,
   'Reload the page to use the new version.': 339,
   'Reload': 340,
+  'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.': 341,
+  'That multisig descriptor has too many keys, or a threshold its keys cannot meet.': 342,
+  'The keys of that multisig descriptor are for different networks.': 343,
+  '{threshold} of {keys}': 344,
+  'Native SegWit multisig (bc1q…)': 345,
+  'Nested SegWit multisig (3…)': 346,
+  'Legacy multisig (3…)': 347,
+  'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. For a multisig wallet, its descriptor names every key, so paste that rather than one key. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.': 348,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

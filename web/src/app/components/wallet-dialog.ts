@@ -152,14 +152,14 @@ import { SCRIPTS } from '../utils/watch-scripts'
             [placeholder]="
               wallet?.watch
                 ? ('Leave empty to keep the current key.' | i18n)
-                : 'wpkh(…), sh(wpkh(…)), tr(…), xpub…, zpub…'
+                : 'wpkh(…), tr(…), wsh(sortedmulti(…)), xpub…, zpub…'
             "
           ></textarea>
           <tui-icon [tuiTooltip]="keyHelp" />
         </tui-textfield>
         <ng-template #keyHelp>
           {{
-            'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.'
+            'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. For a multisig wallet, its descriptor names every key, so paste that rather than one key. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.'
               | i18n
           }}
         </ng-template>
@@ -303,7 +303,10 @@ export class WalletDialog {
     watched: [!!this.wallet?.watch],
     node: [!!this.wallet?.node],
     key: [''],
-    script: [this.wallet?.watch?.script ?? ('wpkh' as WatchScript)],
+    script: [
+      WATCH_SCRIPTS.find(script => script === this.wallet?.watch?.script) ??
+        ('wpkh' as WatchScript),
+    ],
     gap: [this.wallet?.watch?.gap ?? GAP_LIMIT, Validators.required],
   })
   protected readonly watched = toSignal(

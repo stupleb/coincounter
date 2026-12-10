@@ -78,8 +78,8 @@ test('private keys, typos and other descriptors are refused', () => {
     'That key is mistyped or incomplete.',
   )
   assert.equal(
-    refusal('wsh(sortedmulti(2,xpubA/<0;1>/*,xpubB/<0;1>/*))'),
-    'CoinCounter can only watch an xpub, ypub or zpub, or a single-key descriptor.',
+    refusal('tr(xpubA/<0;1>/*,{pk(xpubB/<0;1>/*)})'),
+    'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.',
   )
   assert.equal(
     refusal(
@@ -138,4 +138,142 @@ test('a wrong checksum, or descriptors that are not one wallet, are refused', ()
     pair,
   )
   assert.equal(refusal(`${RECEIVE} ${ALICE}/<0;1>/*)`), pair)
+})
+
+// Three cosigners at m/48'/0'/0'/2', from fixed seeds; the addresses are Bitcoin Core 28.1's deriveaddresses.
+const COSIGNERS = [
+  'xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi',
+  'xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a',
+  'xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde',
+]
+const ORIGINS = ['3442193e', 'bd16bee5', '41d63b50']
+const cosigner = (index: number, chain: string) =>
+  `[${ORIGINS[index]}/48h/0h/0h/2h]${COSIGNERS[index]}/${chain}/*`
+
+test('multisig descriptors derive the addresses Bitcoin Core does', () => {
+  const first = (text: string, chain: 0 | 1 = 0) => {
+    const watch = readWatch(text, 'wpkh')
+
+    return [output(watch, chain, 0).address, output(watch, chain, 1).address]
+  }
+
+  assert.deepEqual(
+    first(
+      'wsh(sortedmulti(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*))#kj3qwa7d',
+    ),
+    [
+      'bc1q2drk5mz22swkwv86g5aq6hh77j5x6q0uynvrt45a3g5n3vm200tq3yt6rq',
+      'bc1qc9z645y6eegfr0sj05c38hflrdftdh6wdlydpemmhpxh0842q3fq8g5e4x',
+    ],
+  )
+  assert.deepEqual(
+    first(
+      'wsh(sortedmulti(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*))#kj3qwa7d',
+      1,
+    ),
+    [
+      'bc1q7je0pwdfs09wjqx8e4xve37ntgzsy9kp94d0ezlej7lkmnw2rqqs3ctst7',
+      'bc1qfkw988n9r7h5wauql5a83e7gnhw3h9pujw6r35ej5dwaqg5cw86synaqru',
+    ],
+  )
+  assert.deepEqual(
+    first(
+      'sh(wsh(sortedmulti(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*)))#9h2c4xle',
+    ),
+    [
+      '3Ek9hTPmWqAgBBDSNpYQ1McsXxShiXBBrM',
+      '3KT79KePmNvcS5Q8nTcyJnBXduxnVkf25R',
+    ],
+  )
+  assert.deepEqual(
+    first(
+      'sh(sortedmulti(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*))#0cxwrevx',
+    ),
+    [
+      '36WaQcdu7doQNmDuGy4FM2RTYUwpGkFC1n',
+      '34TkzYEf7U4bb2jwzRMN7ZmD5Kp2f6Akfb',
+    ],
+  )
+  assert.deepEqual(
+    first(
+      'wsh(multi(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*))#aedkqv8u',
+    ),
+    [
+      'bc1q6gag9jfxl5ct74632gjdeemrzzfzlnnpevd7zyntd780egnf57mq63qwv0',
+      'bc1qc9z645y6eegfr0sj05c38hflrdftdh6wdlydpemmhpxh0842q3fq8g5e4x',
+    ],
+  )
+  assert.deepEqual(
+    first(
+      'wsh(multi(2,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*))#m4gnngzs',
+    ),
+    [
+      'bc1qqmww6vyawsd7vlcd270wgkajhn65r2kj732epjxemgj5r6hmvz4sep2jyr',
+      'bc1q8mhrg8uqwyzajzj9g3252z725tkl5zgfuzsz7lu536pzgxfzv97s6d7shu',
+    ],
+  )
+})
+
+test('a multisig wallet is stored over both chains, from one descriptor or the receiving and change pair', () => {
+  const receive =
+    'wsh(sortedmulti(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*))#kj3qwa7d'
+  const change =
+    'wsh(sortedmulti(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/1/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/1/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/1/*))#n866smw9'
+  const watch = readWatch(receive, 'wpkh')
+  const pair = readWatch(`${receive}\n${change}`, 'tr')
+
+  assert.equal(
+    watch.descriptor,
+    `wsh(sortedmulti(2,${COSIGNERS.map(key => `${key}/<0;1>/*`).join(',')}))`,
+  )
+  assert.deepEqual(
+    [watch.script, watch.asked, watch.multisig, watch.keys.length],
+    ['wsh-multi', false, { threshold: 2, sorted: true }, 3],
+  )
+  assert.equal(pair.descriptor, watch.descriptor)
+  assert.equal(
+    output(readWatch(watch.descriptor, 'wpkh'), 1, 1).address,
+    'bc1qfkw988n9r7h5wauql5a83e7gnhw3h9pujw6r35ej5dwaqg5cw86synaqru',
+  )
+  assert.equal(
+    readWatch(
+      `sh(wsh(multi(1,${cosigner(0, '<0;1>')},${cosigner(1, '<0;1>')})))`,
+      'wpkh',
+    ).descriptor,
+    `sh(wsh(multi(1,${COSIGNERS[0]}/<0;1>/*,${COSIGNERS[1]}/<0;1>/*)))`,
+  )
+})
+
+test('a multisig descriptor it cannot watch is refused with the reason', () => {
+  const keys = (chain: string) =>
+    [0, 1, 2].map(index => cosigner(index, chain)).join(',')
+
+  assert.equal(
+    refusal(`wsh(sortedmulti(4,${keys('0')}))`),
+    'That multisig descriptor has too many keys, or a threshold its keys cannot meet.',
+  )
+  assert.equal(
+    refusal(`wsh(sortedmulti(0,${keys('0')}))`),
+    'That multisig descriptor has too many keys, or a threshold its keys cannot meet.',
+  )
+  assert.equal(
+    refusal(
+      `wsh(sortedmulti(2,${cosigner(0, '0')},tpubD6NzVbkrYhZ4XgiXtGrdW5XDAPFCL9h7we1vwNCpn8tGbBcgfVYjXyhWo4E1xkh56hjod1RhGjxbaTLV3X4FyWuejifB9jusQ46QzG87VKp/0/*))`,
+    ),
+    'The keys of that multisig descriptor are for different networks.',
+  )
+  assert.equal(
+    refusal(`wsh(sortedmulti(2,${cosigner(0, '0')},${cosigner(1, '1')}))`),
+    'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.',
+  )
+  assert.equal(
+    refusal(
+      'wsh(sortedmulti(2,[3442193e/48h/0h/0h/2h]xpub6E64WfdQwBGz85XhbZryr9gUGUPBgoSu5WV6tJWpzAvgAmpVpdPHkT3XYm9R5J6MeWzvLQoz4q845taC9Q28XutbptxAmg7q8QPkjvTL4oi/0/*,[bd16bee5/48h/0h/0h/2h]xpub6DwQ4gBCmJZM3TaKogP41tpjuEwnMH2nWEi3PFev37LfsWPvjZrh1GfAG8xvoDYMPWGKG1oBPMCfKpkVbJtUHRaqRdCb6X6o1e9PQTVK88a/0/*,[41d63b50/48h/0h/0h/2h]xpub6DuE9tmT2f7qUpcAK7bBvrhS1uf8x2c4paV6tdGRD1htEcueVE2xk9ynFQfQZMK7tNNfhspnFQsd6HkJnhGzkZyDVhdCvcBsf3fenyt5qde/0/*))#aaaaaaaa',
+    ),
+    'The checksum of that descriptor does not match. Copy it again from your wallet app.',
+  )
+  assert.equal(
+    refusal(`sh(sortedmulti(2,${keys('0')})))`),
+    'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.',
+  )
 })

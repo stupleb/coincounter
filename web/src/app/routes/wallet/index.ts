@@ -169,6 +169,9 @@ import { MOVE_DIALOG } from './move-dialog'
       @if (wallet.watch; as watch) {
         <p class="watch">
           {{ scripts[watch.script] | i18n }} ·
+          @if (watch.multisig; as multisig) {
+            {{ '{threshold} of {keys}' | i18n: multisig }} ·
+          }
           {{ 'First address: {address}' | i18n: { address: watch.first } }}
         </p>
       }

@@ -64,6 +64,10 @@ const watchInfo = (
 
   return {
     script: watch.script,
+    multisig: watch.multisig && {
+      threshold: watch.multisig.threshold,
+      keys: watch.keys.length,
+    },
     gap: row.gap,
     first: output(watch, 0, 0).address,
     syncedAt: row.synced_at,

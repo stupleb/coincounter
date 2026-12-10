@@ -19,6 +19,11 @@ export const CURRENCIES = [
 ] as const
 
 export const WATCH_SCRIPTS = ['wpkh', 'tr', 'sh-wpkh', 'pkh'] as const
+export const MULTISIG_SCRIPTS = [
+  'wsh-multi',
+  'sh-wsh-multi',
+  'sh-multi',
+] as const
 export const LANGUAGES = ['en', 'es'] as const
 // Where notifications can go, and which events each one can be sent.
 export const CHANNELS = ['email', 'ntfy', 'telegram'] as const
@@ -32,6 +37,7 @@ export const NOTE_LENGTH = 2000
 
 export type WalletType = (typeof WALLET_TYPES)[number]
 export type WatchScript = (typeof WATCH_SCRIPTS)[number]
+export type MultisigScript = (typeof MULTISIG_SCRIPTS)[number]
 export type Currency = (typeof CURRENCIES)[number]
 export type Language = (typeof LANGUAGES)[number]
 export type Channel = (typeof CHANNELS)[number]
@@ -80,7 +86,12 @@ export interface WatchFields {
 }
 
 export interface WatchInfo {
-  readonly script: WatchScript
+  readonly script: WatchScript | MultisigScript
+  // How many of the keys sign, and how many there are.
+  readonly multisig: {
+    readonly threshold: number
+    readonly keys: number
+  } | null
   readonly gap: number
   readonly first: string
   readonly syncedAt: string | null
@@ -90,7 +101,7 @@ export interface WatchInfo {
 }
 
 export interface WatchPreview {
-  readonly script: WatchScript
+  readonly script: WatchScript | MultisigScript
   // Whether the key leaves the address type to be chosen.
   readonly asked: boolean
   readonly first: string
