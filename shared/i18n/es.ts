@@ -366,4 +366,6 @@ export default {
   451: 'Ver como gráfico circular',
   452: 'Ver como barra',
   453: 'Reparto del total: {parts}',
+  460: 'Depósito pequeño',
+  461: 'A veces se envían depósitos muy pequeños para relacionar tus monedas entre sí. Deja este sin gastar, o gástalo por separado.',
 } satisfies Dictionary

@@ -41,6 +41,8 @@ export const CHANNELS = ['email', 'ntfy', 'telegram'] as const
 export const NOTICES = ['chain', 'node', 'sync', 'weekly', 'monthly'] as const
 export const SMTP_SECURITY = ['tls', 'starttls', 'none'] as const
 export const GAP_LIMIT = 20
+// A watch-only receipt below this many sats may be dust sent to link the wallet's coins.
+export const SMALL_DEPOSIT = 1_000
 
 export const MAX_SATS = 2_100_000_000_000_000
 export const NAME_LENGTH = 100

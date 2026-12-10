@@ -366,4 +366,6 @@ export default {
   451: 'Als Kreisdiagramm zeigen',
   452: 'Als Balken zeigen',
   453: 'Aufteilung der Summe: {parts}',
+  460: 'Kleine Einzahlung',
+  461: 'Sehr kleine Einzahlungen werden manchmal geschickt, um deine Coins miteinander zu verknüpfen. Lass diese unangetastet oder gib sie für sich allein aus.',
 } satisfies Dictionary

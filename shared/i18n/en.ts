@@ -365,6 +365,8 @@ export const ENGLISH = {
   'Show as a pie chart': 451,
   'Show as a bar': 452,
   'Split of the total: {parts}': 453,
+  'Small deposit': 460,
+  'Very small deposits are sometimes sent to link your coins together. Leave this one unspent, or spend it on its own.': 461,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

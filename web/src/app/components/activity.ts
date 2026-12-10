@@ -4,16 +4,18 @@ import {
   TuiButton,
   TuiCell,
   TuiDropdown,
+  TuiHint,
   TuiIcon,
   TuiTitle,
 } from '@taiga-ui/core'
-import { TuiBadgedContent, TuiBadgeNotification } from '@taiga-ui/kit'
+import { TuiBadge, TuiBadgedContent, TuiBadgeNotification } from '@taiga-ui/kit'
 import { interval } from 'rxjs'
-import type { Activity } from '../../../../shared/api'
+import { SMALL_DEPOSIT, type Activity } from '../../../../shared/api'
 import { i18nPipe } from '../i18n/i18n'
 import { ActivityPipe } from '../pipes/activity'
 import { WhenPipe } from '../pipes/fiat'
 import { Api } from '../services/api'
+import { Display } from '../services/display'
 
 const ICONS: Partial<Record<Activity['kind'], string>> = {
   received: '@tui.arrow-down-left',
@@ -44,11 +46,13 @@ const ICONS: Partial<Record<Activity['kind'], string>> = {
   selector: 'app-activity',
   imports: [
     ActivityPipe,
+    TuiBadge,
     TuiBadgedContent,
     TuiBadgeNotification,
     TuiButton,
     TuiCell,
     TuiDropdown,
+    TuiHint,
     TuiIcon,
     TuiTitle,
     WhenPipe,
@@ -78,6 +82,19 @@ const ICONS: Partial<Record<Activity['kind'], string>> = {
               <tui-icon [icon]="icons[activity.kind] ?? '@tui.pencil'" />
               <span tuiTitle>
                 <span class="text">{{ activity | activity }}</span>
+                @if (small(activity)) {
+                  <span
+                    tuiBadge
+                    appearance="warning"
+                    size="s"
+                    [tuiHint]="
+                      'Very small deposits are sometimes sent to link your coins together. Leave this one unspent, or spend it on its own.'
+                        | i18n
+                    "
+                  >
+                    {{ 'Small deposit' | i18n }}
+                  </span>
+                }
                 <span tuiSubtitle>{{ activity.at | when }}</span>
               </span>
             </div>
@@ -117,6 +134,7 @@ const ICONS: Partial<Record<Activity['kind'], string>> = {
 })
 export class ActivityBell {
   private readonly api = inject(Api)
+  private readonly display = inject(Display)
   private readonly older = signal<readonly Activity[]>([])
   private readonly olderMore = signal<boolean | null>(null)
   private readonly page = resource({ loader: () => this.api.activity() })
@@ -125,6 +143,10 @@ export class ActivityBell {
     .subscribe(() => this.page.reload())
 
   protected readonly icons = ICONS
+  protected readonly small = (activity: Activity) =>
+    activity.kind === 'received' &&
+    activity.sats < SMALL_DEPOSIT &&
+    !this.display.hidden()
   protected readonly unseen = computed(() =>
     this.page.hasValue() ? this.page.value().unseen : 0,
   )

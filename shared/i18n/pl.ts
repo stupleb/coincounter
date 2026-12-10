@@ -366,4 +366,6 @@ export default {
   451: 'Pokaż jako wykres kołowy',
   452: 'Pokaż jako pasek',
   453: 'Podział sumy: {parts}',
+  460: 'Mała wpłata',
+  461: 'Bardzo małe wpłaty są czasem wysyłane, by powiązać ze sobą twoje monety. Zostaw tę niewydaną albo wydaj ją osobno.',
 } satisfies Dictionary
