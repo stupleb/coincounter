@@ -23,7 +23,7 @@ export interface History {
 export type Rates = (
   from: string,
   to: string,
-) => Promise<Map<string, Partial<Record<Currency, number>>>>
+) => Promise<Map<string, Record<string, number>>>
 
 const toSeconds = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000
 
@@ -154,26 +154,25 @@ export const HISTORIES: readonly History[] = [
 
 export const ecb: Rates = async (from, to) => {
   const response = await fetch(
-    `https://data-api.ecb.europa.eu/service/data/EXR/D.${CURRENCIES.filter(code => code !== 'EUR').join('+')}.EUR.SP00.A?startPeriod=${from}&endPeriod=${to}&format=csvdata&detail=dataonly`,
+    'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml',
     { signal: AbortSignal.timeout(30_000) },
   )
 
   if (!response.ok) throw new Error(`${response.status} from the ECB`)
 
-  const [header = '', ...rows] = (await response.text()).trim().split(/\r?\n/)
-  const [currency = -1, day = -1, value = -1] = [
-    'CURRENCY',
-    'TIME_PERIOD',
-    'OBS_VALUE',
-  ].map(name => header.split(',').indexOf(name))
-  const rates = new Map<string, Partial<Record<Currency, number>>>()
+  const rates = new Map<string, Record<string, number>>()
+  let fixed: Record<string, number> = {}
 
-  for (const cells of rows.map(row => row.split(','))) {
-    rates.set(cells[day] ?? '', {
-      ...rates.get(cells[day] ?? ''),
-      EUR: 1,
-      [cells[currency] as Currency]: Number(cells[value]),
-    })
+  for (const [, day, currency = '', rate] of (await response.text()).matchAll(
+    /<Cube time="([\d-]+)">|<Cube currency="(\w+)" rate="([\d.]+)"\/>/g,
+  )) {
+    if (day) {
+      fixed = { EUR: 1 }
+
+      if (day >= from && day <= to) rates.set(day, fixed)
+    } else {
+      fixed[currency] = Number(rate)
+    }
   }
 
   return rates
@@ -309,17 +308,6 @@ export class PriceHistory {
       }
     })()
 
-    // A day no exchange traded takes the USD close at that day's ECB rate, unless an exchange that might have it failed.
-    const derivable = CURRENCIES.filter(
-      currency => currency !== 'USD' && !failed.has(currency),
-    ).flatMap(currency =>
-      (missing.get(currency) ?? [])
-        .filter(day => !found.get(currency)?.has(day))
-        .map(day => ({ currency, day })),
-    )
-
-    if (!derivable.length) return
-
     const usd = new Map(
       (
         this.db
@@ -329,6 +317,17 @@ export class PriceHistory {
           .all(first, last) as { day: string; price: number }[]
       ).map(({ day, price }) => [day, price]),
     )
+    // A day no exchange traded takes the USD close at that day's ECB rate, unless an exchange that might have it failed.
+    const derivable = CURRENCIES.filter(
+      currency => currency !== 'USD' && !failed.has(currency),
+    ).flatMap(currency =>
+      (missing.get(currency) ?? [])
+        .filter(day => usd.has(day) && !found.get(currency)?.has(day))
+        .map(day => ({ currency, day })),
+    )
+
+    if (!derivable.length) return
+
     const needed = derivable.map(({ day }) => day).sort()
     const rates = await this.rates(
       after(needed[0] ?? first, -10),
@@ -342,7 +341,7 @@ export class PriceHistory {
       for (const { currency, day } of derivable) {
         const rate = rateOn(day)
         const price = usd.get(day) ?? NaN
-        const perDollar = (rate?.[currency] ?? NaN) / (rate?.USD ?? NaN)
+        const perDollar = (rate?.[currency] ?? NaN) / (rate?.['USD'] ?? NaN)
 
         if (price > 0 && perDollar > 0) {
           insert.run(currency, day, price * perDollar, 'derived', 'USD × ECB')
