@@ -69,3 +69,9 @@ tui-dialog[data-size][data-size] {
   background: color-mix(in srgb, var(--cc-purple) 18%, transparent);
   color: var(--cc-purple-light);
 }
+
+// An unchecked box drawn in the normal border would be lost on the dark screen.
+[tuiCheckbox] {
+  --tui-border-normal: rgb(var(--cc-warm) / 0.45);
+  --tui-border-hover: rgb(var(--cc-warm) / 0.6);
+}
