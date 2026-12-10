@@ -199,7 +199,7 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
           @for (wallet of wallets; track wallet.id) {
             <a
               [appWallet]="wallet"
-              [price]="summary.value()?.prices?.[0]"
+              [price]="price()"
               [routerLink]="['/wallets', wallet.id]"
             ></a>
           }
@@ -244,6 +244,14 @@ export default class Wallets {
   protected readonly label = ({ $implicit }: { $implicit: WalletType }) =>
     this.i18n.t(TYPES[$implicit].label)
   protected readonly summary = resource({ loader: () => this.api.summary() })
+  protected readonly price = computed(() => {
+    const prices = this.summary.value()?.prices ?? []
+
+    return (
+      prices.find(price => price.currency === this.display.currency()) ??
+      prices[0]
+    )
+  })
   protected readonly archived = signal(false)
   private readonly refresh = interval(60_000)
     .pipe(takeUntilDestroyed())
