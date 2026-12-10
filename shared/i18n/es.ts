@@ -339,4 +339,5 @@ export default {
   346: 'SegWit anidado multifirma (3…)',
   347: 'Heredado multifirma (3…)',
   348: 'El descriptor de salida de la app de tu monedero, normalmente en sus ajustes de cuenta o de exportación. Si muestra dos, uno para recibir y otro para el cambio, pega los dos o cualquiera de ellos. En un monedero multifirma, su descriptor nombra todas las claves, así que pega el descriptor y no una sola clave. También sirve una clave pública extendida como xpub, ypub o zpub, pero con una xpub tendrás que elegir el tipo de dirección. Con ella, CoinCounter encuentra las direcciones y el saldo del monedero, pero no puede gastar de él. Guárdala en privado: revela todas las direcciones del monedero.',
+  360: 'Por tipo de monedero',
 } satisfies Dictionary

@@ -24,6 +24,7 @@ import {
   type Wallet,
   type WalletType,
 } from '../../../../../shared/api'
+import { Allocation } from '../../components/allocation'
 import { Chart } from '../../components/chart'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
 import { I18n, i18nPipe, type i18nKey } from '../../i18n/i18n'
@@ -42,6 +43,7 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
 
 @Component({
   imports: [
+    Allocation,
     AmountPipe,
     Chart,
     FiatPipe,
@@ -178,6 +180,9 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
             />
           }
         }
+        @if (mixed()) {
+          <app-allocation [wallets]="counted()" />
+        }
       } @else {
         <tui-block-status>
           <span tuiSlot="top" tuiAvatar="@tui.coins" size="xl"></span>
@@ -293,6 +298,19 @@ export default class Wallets {
     excluded: wallets.filter(wallet => !wallet.archived && wallet.excluded),
     archived: wallets.filter(wallet => wallet.archived),
   }))
+  // Every wallet the total counts, whatever the filter.
+  protected readonly counted = computed(
+    () =>
+      this.summary.value()?.wallets.filter(wallet => !wallet.excluded) ?? [],
+  )
+  protected readonly mixed = computed(
+    () =>
+      new Set(
+        this.counted()
+          .filter(wallet => wallet.sats > 0)
+          .map(wallet => wallet.type),
+      ).size > 1,
+  )
   protected readonly subtotal = computed(() =>
     this.wallets()
       .filter(wallet => !wallet.excluded)
