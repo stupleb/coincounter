@@ -367,6 +367,7 @@ export const ENGLISH = {
   'Split of the total: {parts}': 453,
   'Small deposit': 460,
   'Very small deposits are sometimes sent to link your coins together. Leave this one unspent, or spend it on its own.': 461,
+  'Open in your Mempool': 470,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

@@ -44,6 +44,7 @@ import { FiatPipe, WhenPipe } from '../../pipes/fiat'
 import { Actions } from '../../services/actions'
 import { Api } from '../../services/api'
 import { Display } from '../../services/display'
+import { Session } from '../../services/session'
 import { escape } from '../../utils/html'
 import { TYPES } from '../../utils/wallet-types'
 import { SCRIPTS } from '../../utils/watch-scripts'
@@ -262,7 +263,19 @@ import { MOVE_DIALOG } from './move-dialog'
                   }
                   @if (entry.kind === 'tx') {
                     ·
-                    <code>{{ entry.txid.slice(0, 8) }}…</code>
+                    @if (session.mempool(); as mempool) {
+                      <a
+                        tuiLink
+                        target="_blank"
+                        rel="noreferrer"
+                        [href]="mempool + '/tx/' + entry.txid"
+                        [title]="'Open in your Mempool' | i18n"
+                      >
+                        <code>{{ entry.txid.slice(0, 8) }}…</code>
+                      </a>
+                    } @else {
+                      <code>{{ entry.txid.slice(0, 8) }}…</code>
+                    }
                     @if (entry.label) {
                       · {{ entry.label }}
                     }
@@ -404,6 +417,7 @@ export default class WalletView {
   private readonly display = inject(Display)
 
   protected readonly i18n = inject(I18n)
+  protected readonly session = inject(Session)
   protected readonly types = TYPES
   protected readonly scripts = SCRIPTS
   protected readonly syncing = signal(false)

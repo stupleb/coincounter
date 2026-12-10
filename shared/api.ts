@@ -63,6 +63,8 @@ export interface Session {
   // Minutes without activity before a signed-in browser signs out; 0 for never.
   readonly idleMinutes: number
   readonly fiat: boolean
+  // The addresses of the user's own Mempool, when CoinCounter runs beside one.
+  readonly mempool: readonly string[]
 }
 
 export interface WalletFields {

@@ -368,4 +368,5 @@ export default {
   453: 'Reparto del total: {parts}',
   460: 'Depósito pequeño',
   461: 'A veces se envían depósitos muy pequeños para relacionar tus monedas entre sí. Deja este sin gastar, o gástalo por separado.',
+  470: 'Abrir en tu Mempool',
 } satisfies Dictionary

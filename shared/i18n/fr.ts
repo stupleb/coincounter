@@ -368,4 +368,5 @@ export default {
   453: 'Répartition du total : {parts}',
   460: 'Petit dépôt',
   461: 'De très petits dépôts sont parfois envoyés pour relier vos pièces entre elles. Laissez celui-ci non dépensé, ou dépensez-le séparément.',
+  470: 'Ouvrir dans votre Mempool',
 } satisfies Dictionary

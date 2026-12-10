@@ -368,4 +368,5 @@ export default {
   453: 'Aufteilung der Summe: {parts}',
   460: 'Kleine Einzahlung',
   461: 'Sehr kleine Einzahlungen werden manchmal geschickt, um deine Coins miteinander zu verknüpfen. Lass diese unangetastet oder gib sie für sich allein aus.',
+  470: 'In deinem Mempool öffnen',
 } satisfies Dictionary

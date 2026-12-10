@@ -31,6 +31,22 @@ const lnd = env['LND_REST_SERVER']
     }
   : null
 
+const mempool = (() => {
+  try {
+    const urls: unknown = JSON.parse(env['MEMPOOL_URLS'] ?? '[]')
+
+    return Array.isArray(urls) &&
+      urls.every(
+        url =>
+          typeof url === 'string' &&
+          ['http:', 'https:'].includes(URL.parse(url)?.protocol ?? ''),
+      )
+      ? (urls as string[])
+      : null
+  } catch {
+    return null
+  }
+})()
 const security = SMTP_SECURITY.find(mode => mode === env['SMTP_SECURITY'])
 const smtp = env['SMTP_HOST']
   ? {
@@ -74,6 +90,13 @@ if (lnd && (!hostPort(lnd.address) || !lnd.macaroon || !lnd.cert)) {
   process.exit(1)
 }
 
+if (!mempool) {
+  console.error(
+    'MEMPOOL_URLS must be a JSON array of http or https addresses, such as ["http://10.0.0.2:4080"].',
+  )
+  process.exit(1)
+}
+
 const db = openData()
 const feed = new PriceFeed(db)
 const history = new PriceHistory(db)
@@ -100,6 +123,7 @@ server(
   nodes,
   notifier,
   browser,
+  mempool,
 ).listen(port, host, () => {
   const { version } = JSON.parse(
     readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
@@ -123,4 +147,7 @@ server(
     `notify: mail server ${smtp ? `${smtp.host}:${smtp.port}, set where CoinCounter runs` : 'from Settings, if any'}`,
   )
   logs.info(`prices: fiat values ${saved.fiat ? 'on' : 'off'}`)
+  logs.info(
+    `mempool: ${mempool.length ? `${mempool.length} addresses, set where CoinCounter runs` : 'none'}`,
+  )
 })

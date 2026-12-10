@@ -279,6 +279,7 @@ export function api(
   watcher: Watcher,
   nodes: NodeWatcher,
   notifier: Notifier,
+  mempool: readonly string[] = [],
 ) {
   const store = new Store(db)
   const router = express.Router()
@@ -292,6 +293,7 @@ export function api(
       authenticated,
       idleMinutes: authenticated ? idleMinutes(db) : 0,
       fiat: authenticated && fiatOn(db),
+      mempool: authenticated ? mempool : [],
     } satisfies Session)
   })
 
@@ -335,6 +337,7 @@ export function api(
         authenticated: true,
         idleMinutes: idleMinutes(db),
         fiat: fiatOn(db),
+        mempool,
       } satisfies Session)
   })
 
@@ -345,6 +348,7 @@ export function api(
       authenticated: false,
       idleMinutes: 0,
       fiat: false,
+      mempool: [],
     } satisfies Session)
   })
 

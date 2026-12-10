@@ -368,4 +368,5 @@ export default {
   453: 'Podział sumy: {parts}',
   460: 'Mała wpłata',
   461: 'Bardzo małe wpłaty są czasem wysyłane, by powiązać ze sobą twoje monety. Zostaw tę niewydaną albo wydaj ją osobno.',
+  470: 'Otwórz w swoim Mempoolu',
 } satisfies Dictionary
