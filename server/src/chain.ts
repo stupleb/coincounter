@@ -17,6 +17,11 @@ export interface ChainTx {
   readonly fee: number
 }
 
+type History = readonly { tx_hash: string; height: number }[]
+
+// Each script hash's Electrum status, and the history it stands for.
+type Statuses = Map<string, { status: string; history: History }>
+
 const MINUTE = 60_000
 const COINBASE = '0'.repeat(64)
 
@@ -26,13 +31,36 @@ const READ = {
   disableScriptCheck: true,
 }
 
-// Every transaction touching the wallet, scanning each chain until `gap` addresses in a row are unused.
+// Every transaction touching the wallet, scanning each chain until `gap` addresses in a row are unused; a history is fetched only when its status changed.
 export async function scan(
   client: Pick<Electrum, 'request'>,
   watch: Watch,
   gap: number,
   known: ReadonlyMap<string, ChainTx>,
+  statuses: Statuses = new Map(),
 ): Promise<ChainTx[]> {
+  const historyOf = async (script: Uint8Array): Promise<History> => {
+    const hash = scripthash(script)
+    const status = await client.request<string | null>(
+      'blockchain.scripthash.subscribe',
+      [hash],
+    )
+
+    if (!status) return []
+
+    const kept = statuses.get(hash)
+
+    if (kept?.status === status) return kept.history
+
+    const fetched = await client.request<History>(
+      'blockchain.scripthash.get_history',
+      [hash],
+    )
+
+    statuses.set(hash, { status, history: fetched })
+
+    return fetched
+  }
   const mine = new Set<string>()
   const heights = new Map<string, number>()
 
@@ -45,12 +73,7 @@ export async function scan(
         output(watch, chain, index + offset),
       )
       const histories = await Promise.all(
-        outputs.map(({ script }) =>
-          client.request<{ tx_hash: string; height: number }[]>(
-            'blockchain.scripthash.get_history',
-            [scripthash(script)],
-          ),
-        ),
+        outputs.map(({ script }) => historyOf(script)),
       )
 
       for (const [offset, history] of histories.entries()) {
@@ -100,8 +123,11 @@ export async function scan(
 
   return Promise.all(
     [...heights].map(async ([txid, height]): Promise<ChainTx> => {
-      const confirmed = height ? await day(height) : null
       const old = known.get(txid)
+
+      if (old?.height === height) return old
+
+      const confirmed = height ? await day(height) : null
 
       if (old) return { ...old, height, day: confirmed }
 
@@ -167,6 +193,7 @@ export class Watcher {
   private readonly db: Db
   private readonly changed: () => void
   private running: Promise<void> | null = null
+  private readonly statuses: Statuses = new Map()
 
   constructor(
     db: Db,
@@ -287,7 +314,7 @@ export class Watcher {
           .all(wallet.id) as ChainTx[]
       ).map(tx => [tx.txid, tx]),
     )
-    const txs = await scan(client, watch, wallet.gap, known)
+    const txs = await scan(client, watch, wallet.gap, known, this.statuses)
     const before = JSON.stringify([...known.values()].toSorted(order))
     const after = JSON.stringify(txs.toSorted(order))
 
