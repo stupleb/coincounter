@@ -1,3 +1,4 @@
+import compression from 'compression'
 import express, {
   type NextFunction,
   type Request,
@@ -77,7 +78,7 @@ export function server(
   app.use(
     '/api',
     express.json({ limit: '100kb' }),
-    express.text({ type: 'text/csv', limit: '5mb' }),
+    express.text({ type: ['text/csv', 'application/jsonl'], limit: '5mb' }),
     (request, response, next) => {
       const start = performance.now()
 
@@ -97,6 +98,7 @@ export function server(
 
   if (browser) {
     app.use(
+      compression(),
       express.static(browser, {
         index: false,
         setHeaders: (response, path) =>

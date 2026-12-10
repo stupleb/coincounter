@@ -24,13 +24,16 @@ import {
   type Wallet,
   type WalletType,
 } from '../../../../../shared/api'
+import { Allocation } from '../../components/allocation'
 import { Chart } from '../../components/chart'
+import { WalletSplitChart } from '../../components/wallet-split'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
 import { I18n, i18nPipe, type i18nKey } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
 import { FiatPipe, RatePipe, WhenPipe } from '../../pipes/fiat'
 import { Api } from '../../services/api'
 import { Display, type Sort } from '../../services/display'
+import { walletSplit } from '../../utils/wallet-split'
 import { TYPES } from '../../utils/wallet-types'
 import { WalletRow } from './row'
 
@@ -42,6 +45,7 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
 
 @Component({
   imports: [
+    Allocation,
     AmountPipe,
     Chart,
     FiatPipe,
@@ -60,6 +64,7 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
     TuiSegmented,
     TuiTitle,
     WalletRow,
+    WalletSplitChart,
     i18nPipe,
   ],
   template: `
@@ -147,6 +152,9 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
           </span>
         </div>
       }
+      @if (split().parts.length > 1 && !display.hidden()) {
+        <app-wallet-split [split]="split()" />
+      }
       @if (summary.wallets.length) {
         <ng-container
           *ngTemplateOutlet="list; context: { $implicit: groups().counted }"
@@ -178,6 +186,9 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
             />
           }
         }
+        @if (mixed()) {
+          <app-allocation [wallets]="counted()" />
+        }
       } @else {
         <tui-block-status>
           <span tuiSlot="top" tuiAvatar="@tui.coins" size="xl"></span>
@@ -199,7 +210,8 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
           @for (wallet of wallets; track wallet.id) {
             <a
               [appWallet]="wallet"
-              [price]="summary.value()?.prices?.[0]"
+              [price]="price()"
+              [color]="split().colors.get(wallet.id)"
               [routerLink]="['/wallets', wallet.id]"
             ></a>
           }
@@ -244,7 +256,18 @@ export default class Wallets {
   protected readonly label = ({ $implicit }: { $implicit: WalletType }) =>
     this.i18n.t(TYPES[$implicit].label)
   protected readonly summary = resource({ loader: () => this.api.summary() })
+  protected readonly price = computed(() => {
+    const prices = this.summary.value()?.prices ?? []
+
+    return (
+      prices.find(price => price.currency === this.display.currency()) ??
+      prices[0]
+    )
+  })
   protected readonly archived = signal(false)
+  protected readonly split = computed(() =>
+    walletSplit(this.summary.value()?.wallets ?? []),
+  )
   private readonly refresh = interval(60_000)
     .pipe(takeUntilDestroyed())
     .subscribe(() => this.summary.reload())
@@ -285,6 +308,19 @@ export default class Wallets {
     excluded: wallets.filter(wallet => !wallet.archived && wallet.excluded),
     archived: wallets.filter(wallet => wallet.archived),
   }))
+  // Every wallet the total counts, whatever the filter.
+  protected readonly counted = computed(
+    () =>
+      this.summary.value()?.wallets.filter(wallet => !wallet.excluded) ?? [],
+  )
+  protected readonly mixed = computed(
+    () =>
+      new Set(
+        this.counted()
+          .filter(wallet => wallet.sats > 0)
+          .map(wallet => wallet.type),
+      ).size > 1,
+  )
   protected readonly subtotal = computed(() =>
     this.wallets()
       .filter(wallet => !wallet.excluded)

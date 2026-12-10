@@ -41,6 +41,8 @@ const NOTICE_LABELS: Record<Notice, i18nKey> = {
   chain: 'A watch-only wallet receives or sends bitcoin',
   node: 'Your LND node receives or sends bitcoin, or opens or closes a channel',
   sync: 'A wallet has not synced for 10 minutes',
+  weekly: 'A summary each Monday',
+  monthly: 'A summary on the 1st of each month',
 }
 
 @Component({
@@ -317,7 +319,7 @@ export class Notifications {
     this.page.hasValue() ? this.page.value()[this.channel()] : null,
   )
   protected readonly sent = linkedSignal<readonly Notice[]>(
-    () => this.saved()?.notices ?? NOTICES,
+    () => this.saved()?.notices ?? ['chain', 'node', 'sync'],
   )
   protected readonly problem = linkedSignal({
     source: this.channel,

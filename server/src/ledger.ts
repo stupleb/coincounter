@@ -152,6 +152,7 @@ export interface ChainRow {
   readonly day: string | null
   readonly change: number
   readonly fee: number
+  readonly label?: string | null
 }
 
 // A watch-only wallet's confirmed transactions, oldest first; one that another watched wallet is the other side of names it.
@@ -192,6 +193,7 @@ export function chain(
         change: row.change,
         after: balance,
         fee: row.fee,
+        label: row.label ?? '',
         other: other
           ? { id: other.wallet_id, name: names.get(other.wallet_id) ?? '' }
           : null,

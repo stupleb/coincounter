@@ -25,6 +25,7 @@ import { after, toDay } from '../../shared/days.ts'
 import { log } from './activity.ts'
 import type { Db } from './db.ts'
 import type { Item, MoveItem, Rows } from './import.ts'
+import type { Label } from './labels.ts'
 import {
   chain,
   daily,
@@ -64,6 +65,10 @@ const watchInfo = (
 
   return {
     script: watch.script,
+    multisig: watch.multisig && {
+      threshold: watch.multisig.threshold,
+      keys: watch.keys.length,
+    },
     gap: row.gap,
     first: output(watch, 0, 0).address,
     syncedAt: row.synced_at,
@@ -152,7 +157,7 @@ export class Store {
     this.db = db
   }
 
-  summary(): Summary {
+  summary(): Omit<Summary, 'pricing'> {
     const ledger = this.ledger()
     const counted = ledger.filter(({ wallet }) => !wallet.excluded)
     const prices = this.prices()
@@ -569,6 +574,34 @@ export class Store {
   }
 
   // Checks an import, and writes it only when asked to and nothing is wrong.
+  // Sets a transaction's label, or clears it when empty.
+  saveLabel(txid: string, label: string) {
+    if (label) {
+      this.db
+        .prepare(
+          'INSERT INTO labels (txid, label) VALUES (?, ?) ON CONFLICT DO UPDATE SET label = excluded.label',
+        )
+        .run(txid, label)
+    } else {
+      this.db.prepare('DELETE FROM labels WHERE txid = ?').run(txid)
+    }
+  }
+
+  labels() {
+    return this.db
+      .prepare('SELECT txid, label FROM labels ORDER BY txid')
+      .all() as Label[]
+  }
+
+  // Adds or replaces each label, all or none.
+  importLabels(labels: readonly Label[]) {
+    this.db.transaction(() => {
+      for (const { txid, label } of labels) this.saveLabel(txid, label)
+
+      log(this.db, { kind: 'labels-imported', labels: labels.length })
+    })()
+  }
+
   importRows(rows: Rows, apply: boolean): ImportPlan {
     try {
       return this.db.transaction(() => {
@@ -598,7 +631,11 @@ export class Store {
     const moves = this.db
       .prepare('SELECT * FROM moves ORDER BY day, created_at, id')
       .all() as MoveRow[]
-    const txs = this.db.prepare('SELECT * FROM chain_txs').all() as ChainRow[]
+    const txs = this.db
+      .prepare(
+        'SELECT chain_txs.*, labels.label FROM chain_txs LEFT JOIN labels USING (txid)',
+      )
+      .all() as ChainRow[]
     const readings = this.db
       .prepare('SELECT * FROM node_balances ORDER BY day')
       .all() as NodeRow[]

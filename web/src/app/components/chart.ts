@@ -4,7 +4,7 @@ import { TuiAxes, TuiChartHint, TuiLineChart } from '@taiga-ui/addon-charts'
 import { TUI_BREAKPOINT, type TuiPoint } from '@taiga-ui/core'
 import { TuiSegmented } from '@taiga-ui/kit'
 import { TuiCardLarge, tuiCardOptionsProvider } from '@taiga-ui/layout'
-import type { Currency, Series } from '../../../../shared/api'
+import type { Series } from '../../../../shared/api'
 import { after } from '../../../../shared/days'
 import { I18n, i18nPipe } from '../i18n/i18n'
 import { AmountPipe } from '../pipes/amount'
@@ -75,7 +75,8 @@ const tick = (top: number) => {
               type="radio"
               name="chart-unit"
               value=""
-              [(ngModel)]="currency"
+              [ngModel]="currency()"
+              (ngModelChange)="display.currency.set($event)"
             />
             {{ display.unit() === 'sats' ? 'sats' : 'BTC' }}
           </label>
@@ -85,7 +86,8 @@ const tick = (top: number) => {
                 type="radio"
                 name="chart-unit"
                 [value]="fiat.currency"
-                [(ngModel)]="currency"
+                [ngModel]="currency()"
+                (ngModelChange)="display.currency.set($event)"
               />
               {{ fiat.currency }}
             </label>
@@ -142,7 +144,13 @@ export class Chart {
 
   protected readonly display = inject(Display)
   protected readonly days = signal(0)
-  protected readonly currency = signal<Currency | ''>('')
+  protected readonly currency = computed(() => {
+    const currency = this.display.currency()
+
+    return this.series().fiat.some(fiat => fiat.currency === currency)
+      ? currency
+      : ''
+  })
   protected readonly ranges = computed(() =>
     RANGES.filter(range => range.days < this.series().sats.length),
   )

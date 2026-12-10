@@ -84,7 +84,7 @@ export function ledgerCsv(
           entry.kind === 'node'
             ? `LND: on-chain ${btc(entry.onchain)}, Lightning ${btc(entry.lightning)}`
             : entry.kind === 'tx'
-              ? ''
+              ? text(entry.label)
               : text(entry.note),
           ...flags,
           'added' in entry ? entry.added : '',

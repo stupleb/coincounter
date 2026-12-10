@@ -14,7 +14,12 @@ import { TYPES } from '../../utils/wallet-types'
   template: `
     <span appearance="secondary" [tuiAvatar]="types[wallet().type].icon"></span>
     <span tuiTitle>
-      {{ wallet().name }}
+      <span>
+        @if (color(); as color) {
+          <span class="swatch" [style.background]="color"></span>
+        }
+        {{ wallet().name }}
+      </span>
       <span tuiSubtitle>
         <span>
           {{ types[wallet().type].label | i18n }}
@@ -41,6 +46,15 @@ import { TYPES } from '../../utils/wallet-types'
     </span>
   `,
   styles: `
+    .swatch {
+      display: inline-block;
+      inline-size: 0.5rem;
+      block-size: 0.5rem;
+      margin-inline-end: 0.375rem;
+      border-radius: 100%;
+      vertical-align: 0.0625rem;
+    }
+
     .amount {
       flex: none;
       text-align: end;
@@ -61,4 +75,5 @@ export class WalletRow {
 
   public readonly wallet = input.required<Wallet>({ alias: 'appWallet' })
   public readonly price = input<Price>()
+  public readonly color = input<string>()
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Currency } from '../../shared/api.ts'
 import { open, type Db } from '../src/db.ts'
-import { PriceHistory, type History, type Rates } from '../src/history.ts'
+import { ecb, PriceHistory, type History, type Rates } from '../src/history.ts'
 import { Store } from '../src/store.ts'
 
 // Midday on Tuesday 2026-12-08, so the last day to keep is Monday 2026-12-07.
@@ -211,4 +211,73 @@ test('with fiat off, nothing is asked', async () => {
   ).record(NOW)
 
   assert.deepEqual(asked, [])
+})
+
+test('reads the ECB’s rates for the days asked', async t => {
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response(
+        '<gesmes:Envelope><Cube><Cube time="2026-12-04"><Cube currency="USD" rate="1.2"/><Cube currency="JPY" rate="180.5"/></Cube><Cube time="2026-12-03"><Cube currency="USD" rate="1.25"/></Cube><Cube time="2026-12-02"><Cube currency="USD" rate="1.3"/></Cube></Cube></gesmes:Envelope>',
+      ),
+  )
+
+  assert.deepEqual(
+    await ecb('2026-12-03', '2026-12-04'),
+    new Map([
+      ['2026-12-04', { EUR: 1, USD: 1.2, JPY: 180.5 }],
+      ['2026-12-03', { EUR: 1, USD: 1.25 }],
+    ]),
+  )
+})
+
+test('asks the ECB nothing for days without a USD close', async () => {
+  const db = open(':memory:')
+  let asked = false
+
+  new Store(db).addWallet({
+    watch: null,
+    node: false,
+    name: 'Old',
+    type: 'other',
+    notes: '',
+    archived: false,
+    excluded: false,
+    notify: true,
+    balance: { day: '2026-12-05', sats: 1, note: '' },
+  })
+  await new PriceHistory(db, [exchange('A', ['CAD'], {})], async () => {
+    asked = true
+
+    return new Map()
+  }).record(NOW)
+
+  assert.equal(asked, false)
+})
+
+test('says whether a run is under way', async () => {
+  const db = open(':memory:')
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const history = new PriceHistory(
+    db,
+    [
+      {
+        name: 'A',
+        currencies: ['USD'],
+        closes: async () => {
+          await promise
+
+          return new Map()
+        },
+      },
+    ],
+    noRates,
+  )
+  const run = history.record(NOW)
+
+  assert.equal(history.filling, true)
+  resolve()
+  await run
+  assert.equal(history.filling, false)
 })

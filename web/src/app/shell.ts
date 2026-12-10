@@ -33,6 +33,11 @@ import { Session } from './services/session'
         <a tuiTab routerLink="/wallets" routerLinkActive>
           {{ 'Wallets' | i18n }}
         </a>
+        @if (session.state().fiat) {
+          <a tuiTab routerLink="/fiat" routerLinkActive>
+            {{ 'Fiat' | i18n }}
+          </a>
+        }
         <a tuiTab routerLink="/settings" routerLinkActive>
           {{ 'Settings' | i18n }}
         </a>
@@ -68,6 +73,7 @@ import { Session } from './services/session'
             <div>
               <button
                 tuiButton
+                appearance="primary"
                 size="s"
                 type="button"
                 (click)="location.reload()"

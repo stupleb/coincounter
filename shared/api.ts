@@ -19,10 +19,26 @@ export const CURRENCIES = [
 ] as const
 
 export const WATCH_SCRIPTS = ['wpkh', 'tr', 'sh-wpkh', 'pkh'] as const
-export const LANGUAGES = ['en', 'es'] as const
+export const MULTISIG_SCRIPTS = [
+  'wsh-multi',
+  'sh-wsh-multi',
+  'sh-multi',
+] as const
+export const LANGUAGES = ['en', 'es', 'de', 'pl', 'fr'] as const
+// How each language writes a number, in the shape of Taiga's number format.
+export const SEPARATORS = {
+  en: { decimalSeparator: '.', thousandSeparator: ',' },
+  es: { decimalSeparator: ',', thousandSeparator: '.' },
+  de: { decimalSeparator: ',', thousandSeparator: '.' },
+  pl: { decimalSeparator: ',', thousandSeparator: '\u00a0' },
+  fr: { decimalSeparator: ',', thousandSeparator: '\u202f' },
+} as const satisfies Record<
+  Language,
+  { decimalSeparator: string; thousandSeparator: string }
+>
 // Where notifications can go, and which events each one can be sent.
 export const CHANNELS = ['email', 'ntfy', 'telegram'] as const
-export const NOTICES = ['chain', 'node', 'sync'] as const
+export const NOTICES = ['chain', 'node', 'sync', 'weekly', 'monthly'] as const
 export const SMTP_SECURITY = ['tls', 'starttls', 'none'] as const
 export const GAP_LIMIT = 20
 
@@ -32,6 +48,7 @@ export const NOTE_LENGTH = 2000
 
 export type WalletType = (typeof WALLET_TYPES)[number]
 export type WatchScript = (typeof WATCH_SCRIPTS)[number]
+export type MultisigScript = (typeof MULTISIG_SCRIPTS)[number]
 export type Currency = (typeof CURRENCIES)[number]
 export type Language = (typeof LANGUAGES)[number]
 export type Channel = (typeof CHANNELS)[number]
@@ -43,6 +60,7 @@ export interface Session {
   readonly authenticated: boolean
   // Minutes without activity before a signed-in browser signs out; 0 for never.
   readonly idleMinutes: number
+  readonly fiat: boolean
 }
 
 export interface WalletFields {
@@ -80,7 +98,12 @@ export interface WatchFields {
 }
 
 export interface WatchInfo {
-  readonly script: WatchScript
+  readonly script: WatchScript | MultisigScript
+  // How many of the keys sign, and how many there are.
+  readonly multisig: {
+    readonly threshold: number
+    readonly keys: number
+  } | null
   readonly gap: number
   readonly first: string
   readonly syncedAt: string | null
@@ -89,8 +112,14 @@ export interface WatchInfo {
   readonly pending: number
 }
 
+// What a BIP 329 import added, and how many labels of other things it passed over.
+export interface LabelsImport {
+  readonly labels: number
+  readonly other: number
+}
+
 export interface WatchPreview {
-  readonly script: WatchScript
+  readonly script: WatchScript | MultisigScript
   // Whether the key leaves the address type to be chosen.
   readonly asked: boolean
   readonly first: string
@@ -141,6 +170,8 @@ export interface TxEntry extends Change {
   readonly txid: string
   readonly day: string
   readonly fee: number
+  // The user's label, or empty.
+  readonly label: string
   // Another watched wallet on the other side of the transaction.
   readonly other: { readonly id: number; readonly name: string } | null
 }
@@ -196,6 +227,8 @@ export interface Summary {
   readonly wallets: readonly Wallet[]
   readonly prices: readonly Price[]
   readonly series: Series
+  // Whether past prices are still being fetched.
+  readonly pricing: boolean
 }
 
 export interface WalletPage {
@@ -287,6 +320,19 @@ export type ActivityDetail =
       readonly kind: 'lightning-received' | 'lightning-sent'
       readonly sats: number
     }
+  | {
+      // The total at the end of the period, and its change over it.
+      readonly kind: 'week-summary' | 'month-summary'
+      readonly from: string
+      readonly to: string
+      readonly sats: number
+      readonly change: number
+      readonly value: {
+        readonly currency: Currency
+        readonly amount: number
+      } | null
+      readonly unsynced: readonly string[]
+    }
   | { readonly kind: 'sync-failed'; readonly problem: ErrorResponse }
   | {
       readonly kind:
@@ -314,6 +360,7 @@ export type ActivityDetail =
       readonly sats: number
     }
   | { readonly kind: 'imported'; readonly entries: number }
+  | { readonly kind: 'labels-imported'; readonly labels: number }
   | {
       readonly kind: 'channel-saved' | 'channel-removed'
       readonly channel: Channel

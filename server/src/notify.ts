@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer'
 import { describe, NOTICE_OF } from '../../shared/activity.ts'
 import {
   CHANNELS,
+  SEPARATORS,
   type ActivityDetail,
   type Channel,
   type ChannelConfigs,
@@ -14,8 +15,11 @@ import {
   type Smtp,
 } from '../../shared/api.ts'
 import { DAY } from '../../shared/days.ts'
-import { ENGLISH, type I18nKey } from '../../shared/i18n/en.ts'
+import GERMAN from '../../shared/i18n/de.ts'
+import { ENGLISH, type Dictionary, type I18nKey } from '../../shared/i18n/en.ts'
 import SPANISH from '../../shared/i18n/es.ts'
+import FRENCH from '../../shared/i18n/fr.ts'
+import POLISH from '../../shared/i18n/pl.ts'
 import { activity, log } from './activity.ts'
 import type { Db } from './db.ts'
 import { fail, Problem, reason } from './problem.ts'
@@ -37,10 +41,17 @@ interface ChannelRow {
   readonly error: string | null
 }
 
+const DICTIONARIES: Partial<Record<Language, Dictionary>> = {
+  es: SPANISH,
+  de: GERMAN,
+  pl: POLISH,
+  fr: FRENCH,
+}
+
 const say =
   (language: Language) =>
   (key: I18nKey, params: Readonly<Record<string, string | number>> = {}) =>
-    (language === 'es' ? SPANISH[ENGLISH[key]] : key).replace(
+    (DICTIONARIES[language]?.[ENGLISH[key]] ?? key).replace(
       /\{(\w+)\}/g,
       (match, name: string) => String(params[name] ?? match),
     )
@@ -49,12 +60,16 @@ const group = (digits: number, separator: string) =>
   String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, separator)
 
 // Bitcoin to 8 places, as the app shows it in that language.
-const btc = (language: Language) => (sats: number) => {
-  const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
-  const fraction = sats % 1e8
+const btc =
+  (language: Language) =>
+  (sats: number, signed = false) => {
+    const { decimalSeparator, thousandSeparator } = SEPARATORS[language]
+    const size = Math.abs(sats)
+    const fraction = size % 1e8
+    const sign = sats < 0 ? '−' : signed && sats > 0 ? '+' : ''
 
-  return `${group((sats - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
-}
+    return `${sign}${group((size - fraction) / 1e8, thousandSeparator)}${decimalSeparator}${String(fraction).padStart(8, '0')} BTC`
+  }
 
 const isKey = (text: string): text is I18nKey => text in ENGLISH
 
@@ -64,8 +79,16 @@ export function message(
   language: Language,
 ) {
   const t = say(language)
-  const text = describe(detail, t, btc(language), ({ error, params }) =>
-    t(isKey(error) ? error : 'Something went wrong.', params),
+  const text = describe(
+    detail,
+    t,
+    btc(language),
+    (amount, currency) =>
+      new Intl.NumberFormat(language, { style: 'currency', currency }).format(
+        amount,
+      ),
+    ({ error, params }) =>
+      t(isKey(error) ? error : 'Something went wrong.', params),
   )
 
   return 'txid' in detail

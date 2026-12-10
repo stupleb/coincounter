@@ -16,11 +16,13 @@ import {
   type ChannelFields,
   type ElectrumCheck,
   type ElectrumSettings,
+  type LabelsImport,
   type LndConnection,
   type MoveFields,
   type Session,
   type SettingsPage,
   type Smtp,
+  type Summary,
   type WalletFields,
   type WatchFields,
   type WatchPreview,
@@ -41,6 +43,7 @@ import { ledgerCsv } from './csv.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
 import { readCsv } from './import.ts'
+import { labelsJsonl, readLabels } from './labels.ts'
 import type { NodeWatcher } from './lnd.ts'
 import type { Notifier } from './notify.ts'
 import type { PriceFeed } from './prices.ts'
@@ -265,6 +268,9 @@ const id = (request: Request) =>
 
 const body = (request: Request) => record(request.body ?? {})
 
+const fiatOn = (db: Db) =>
+  db.prepare('SELECT fiat FROM settings').pluck().get() === 1
+
 export function api(
   db: Db,
   password: Password,
@@ -285,6 +291,7 @@ export function api(
       configured: password.configured,
       authenticated,
       idleMinutes: authenticated ? idleMinutes(db) : 0,
+      fiat: authenticated && fiatOn(db),
     } satisfies Session)
   })
 
@@ -327,6 +334,7 @@ export function api(
         configured: true,
         authenticated: true,
         idleMinutes: idleMinutes(db),
+        fiat: fiatOn(db),
       } satisfies Session)
   })
 
@@ -336,6 +344,7 @@ export function api(
       configured: password.configured,
       authenticated: false,
       idleMinutes: 0,
+      fiat: false,
     } satisfies Session)
   })
 
@@ -355,7 +364,10 @@ export function api(
   })
 
   router.get('/summary', (_, response) => {
-    response.json(store.summary())
+    response.json({
+      ...store.summary(),
+      pricing: history.filling,
+    } satisfies Summary)
   })
 
   router.post('/wallets', (request, response) => {
@@ -515,6 +527,33 @@ export function api(
     }
 
     response.json(plan)
+  })
+
+  router.put('/labels/:txid', (request, response) => {
+    const txid = String(request.params['txid']).toLowerCase()
+
+    if (!/^[0-9a-f]{64}$/.test(txid)) fail(404, 'Not found')
+
+    store.saveLabel(txid, text(body(request)['label'], NOTE_LENGTH))
+    response.status(204).end()
+  })
+
+  router.get('/labels.jsonl', (_, response) => {
+    response
+      .type('application/jsonl')
+      .attachment(
+        `coincounter-labels-${new Date().toISOString().slice(0, 10)}.jsonl`,
+      )
+      .send(labelsJsonl(store.labels()))
+  })
+
+  router.post('/labels', (request, response) => {
+    const { labels, other } = readLabels(
+      typeof request.body === 'string' ? request.body : invalid(),
+    )
+
+    store.importLabels(labels)
+    response.json({ labels: labels.length, other } satisfies LabelsImport)
   })
 
   router.get('/history', (_, response) => {

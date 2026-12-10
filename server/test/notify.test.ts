@@ -1,9 +1,13 @@
+import Database from 'better-sqlite3'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createServer as createNetServer, type AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, mock, test } from 'node:test'
-import type { ChannelFields } from '../../shared/api.ts'
+import { LANGUAGES, type ChannelFields } from '../../shared/api.ts'
 import { activities, log, seen } from '../src/activity.ts'
 import { open } from '../src/db.ts'
 import { message, Notifier } from '../src/notify.ts'
@@ -21,7 +25,7 @@ const wallet = (name: string, notify = true) => ({
   node: false,
 })
 
-test('the stream: what was done, newest first, in either language', () => {
+test('the stream: what was done, newest first, in English or Spanish', () => {
   const db = open(':memory:')
   const store = new Store(db)
   const hot = store.addWallet(wallet('Hot'))
@@ -77,6 +81,40 @@ test('the stream: what was done, newest first, in either language', () => {
   assert.equal(first.unseen, 0)
   assert.equal(rest.activities.length, 16)
   assert.equal(rest.more, false)
+})
+
+test('a message in each language, with its own separators', () => {
+  const txid = 'ef'.repeat(32)
+  const received = {
+    kind: 'received',
+    txid,
+    sats: 123_456_789_012,
+    confirmed: true,
+    wallet: 'Cold',
+  } as const
+
+  assert.deepEqual(
+    LANGUAGES.map(language => message(received, language)),
+    [
+      `Cold received 1,234.56789012 BTC.\nTransaction ${txid}`,
+      `Cold ha recibido 1.234,56789012 BTC.\nTransacción ${txid}`,
+      `Cold hat 1.234,56789012 BTC empfangen.\nTransaktion ${txid}`,
+      `Portfel Cold otrzymał 1\u00a0234,56789012 BTC.\nTransakcja ${txid}`,
+      `Cold a reçu 1\u202f234,56789012 BTC.\nTransaction ${txid}`,
+    ],
+  )
+  assert.equal(
+    message(
+      {
+        kind: 'balance-added',
+        sats: 150_000_000,
+        day: '2026-12-01',
+        wallet: 'Hot',
+      },
+      'fr',
+    ),
+    'Solde de Hot fixé à 1,50000000 BTC le 2026-12-01.',
+  )
 })
 
 test('a deleted wallet keeps its name in the stream; a failed write leaves nothing', () => {
@@ -397,4 +435,57 @@ test('email through the mail server entered, or the one set where CoinCounter ru
   )
   assert.match(mails[1]!, /^To: you@example\.com$/m)
   assert.match(mails[1]!, /CoinCounter puede enviar notificaciones aqu/)
+})
+
+test('a channel can take any language, and one saved before German, Polish and French keeps its settings', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
+  const file = join(dir, 'coincounter.db')
+  const migrations = new URL('../migrations/', import.meta.url)
+  const before = new Database(file)
+
+  t.after(() => rmSync(dir, { recursive: true }))
+
+  for (const name of readdirSync(migrations).sort()) {
+    const number = Number.parseInt(name, 10)
+
+    if (number < 11) {
+      before.exec(readFileSync(new URL(name, migrations), 'utf8'))
+      before.pragma(`user_version = ${number}`)
+    }
+  }
+
+  before
+    .prepare(
+      `INSERT INTO channels (kind, config, notices, language, handled, sent_at)
+       VALUES ('telegram', '{"token":"1:a","chat":"42"}', '["sync"]', 'es', 7, '2026-12-01T00:00:00.000Z')`,
+    )
+    .run()
+  before.close()
+
+  const db = open(file)
+
+  assert.deepEqual(db.prepare('SELECT * FROM channels').all(), [
+    {
+      kind: 'telegram',
+      config: '{"token":"1:a","chat":"42"}',
+      notices: '["sync"]',
+      language: 'es',
+      handled: 7,
+      sent_at: '2026-12-01T00:00:00.000Z',
+      error: null,
+    },
+  ])
+  assert.throws(
+    () => db.prepare("UPDATE channels SET language = 'it'").run(),
+    /CHECK constraint failed/,
+  )
+
+  posts.length = 0
+  await new Notifier(db, null, base).save('ntfy', {
+    ...ntfy(),
+    language: 'pl',
+  })
+  assert.equal(posts[0]?.body, 'CoinCounter może tu wysyłać powiadomienia.')
+  assert.equal(new Notifier(db).page().ntfy?.language, 'pl')
+  db.close()
 })

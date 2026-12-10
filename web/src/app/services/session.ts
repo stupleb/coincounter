@@ -21,6 +21,7 @@ export class Session {
     configured: true,
     authenticated: false,
     idleMinutes: 0,
+    fiat: false,
   })
   // The idle minutes that signed this browser out, until the next sign-in.
   readonly idledOut = signal(0)
