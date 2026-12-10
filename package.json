@@ -23,6 +23,7 @@
     "@scure/bip32": "^2.4.0",
     "@scure/btc-signer": "^2.4.1",
     "better-sqlite3": "^13.2.0",
+    "compression": "^1.8.2",
     "express": "^5.3.0",
     "nodemailer": "^10.6.5"
   },
@@ -51,6 +52,7 @@
     "@taiga-ui/polymorpheus": "^5.0.1",
     "@taiga-ui/styles": "5.36.0",
     "@types/better-sqlite3": "^9.6.0",
+    "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.7",
     "@types/nodemailer": "^8.0.2",

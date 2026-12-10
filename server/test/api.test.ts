@@ -420,6 +420,29 @@ test('each reply names the build of the app the server serves', async () => {
   }
 })
 
+test('the web files go out compressed', async () => {
+  const browser = mkdtempSync(join(dir, 'browser-'))
+
+  writeFileSync(join(browser, 'index.html'), '<!doctype html>')
+  writeFileSync(join(browser, 'main-ABCDEFGH.js'), 'let a = 1\n'.repeat(500))
+
+  const app = serve(new Watcher(db), browser)
+
+  await once(app, 'listening')
+
+  try {
+    const { port } = app.address() as AddressInfo
+    const reply = await fetch(`http://127.0.0.1:${port}/main-ABCDEFGH.js`, {
+      headers: { 'accept-encoding': 'gzip' },
+    })
+
+    assert.equal(reply.headers.get('content-encoding'), 'gzip')
+    assert.equal(await reply.text(), 'let a = 1\n'.repeat(500))
+  } finally {
+    app.close()
+  }
+})
+
 test('five wrong passwords lock sign-in, sent at once or not', async () => {
   const statuses = await Promise.all(
     Array.from(

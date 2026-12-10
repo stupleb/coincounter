@@ -1,3 +1,4 @@
+import compression from 'compression'
 import express, {
   type NextFunction,
   type Request,
@@ -97,6 +98,7 @@ export function server(
 
   if (browser) {
     app.use(
+      compression(),
       express.static(browser, {
         index: false,
         setHeaders: (response, path) =>
