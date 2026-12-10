@@ -7,6 +7,7 @@ import {
   Injectable,
   Pipe,
   type PipeTransform,
+  provideAppInitializer,
   signal,
 } from '@angular/core'
 import { WA_LOCAL_STORAGE, WA_NAVIGATOR } from '@ng-web-apis/common'
@@ -19,21 +20,40 @@ import {
   TUI_LANGUAGE_STORAGE_KEY,
   tuiLanguageSwitcher,
   TuiLanguageSwitcherService,
+  type TuiLanguageName,
 } from '@taiga-ui/i18n'
-import type { ErrorResponse } from '../../../../shared/api'
-import { ENGLISH, type I18nKey } from '../../../../shared/i18n/en'
-import SPANISH from '../../../../shared/i18n/es'
+import {
+  LANGUAGES,
+  SEPARATORS,
+  type ErrorResponse,
+  type Language,
+} from '../../../../shared/api'
+import {
+  ENGLISH,
+  type Dictionary,
+  type I18nKey,
+} from '../../../../shared/i18n/en'
 
-export type Language = 'en' | 'es'
 export type i18nKey = I18nKey
 export type Params = Readonly<Record<string, string | number>>
 
-const TAIGA = { en: 'english', es: 'spanish' } as const
+const DICTIONARIES = {
+  es: () => import('../../../../shared/i18n/es'),
+  de: () => import('../../../../shared/i18n/de'),
+  pl: () => import('../../../../shared/i18n/pl'),
+  fr: () => import('../../../../shared/i18n/fr'),
+} satisfies Record<
+  Exclude<Language, 'en'>,
+  () => Promise<{ default: Dictionary }>
+>
 
-const SEPARATORS = {
-  en: { decimalSeparator: '.', thousandSeparator: ',' },
-  es: { decimalSeparator: ',', thousandSeparator: '.' },
-}
+const TAIGA = {
+  en: 'english',
+  es: 'spanish',
+  de: 'german',
+  pl: 'polish',
+  fr: 'french',
+} as const satisfies Record<Language, TuiLanguageName>
 
 const isKey = (text: unknown): text is i18nKey =>
   typeof text === 'string' && text in ENGLISH
@@ -46,27 +66,34 @@ export class I18n {
     inject(TUI_LANGUAGE_STORAGE_KEY),
   )
 
-  readonly language = signal<Language>(
-    this.stored === TAIGA.es ||
-      (!this.stored && inject(WA_NAVIGATOR).language.startsWith('es'))
-      ? 'es'
-      : 'en',
-  )
+  private readonly dictionary = signal<Dictionary | null>(null)
+
+  readonly language = signal<Language>('en')
+  readonly ready = this.use(
+    LANGUAGES.find(language =>
+      this.stored
+        ? this.stored === TAIGA[language]
+        : inject(WA_NAVIGATOR).language.startsWith(language),
+    ) ?? 'en',
+  ).catch(() => this.use('en'))
 
   constructor() {
-    this.use(this.language())
     effect(() => {
       this.document.documentElement.lang = this.language()
     })
   }
 
-  use(language: Language) {
+  async use(language: Language) {
+    const dictionary =
+      language === 'en' ? null : (await DICTIONARIES[language]()).default
+
+    this.dictionary.set(dictionary)
     this.language.set(language)
     this.switcher.setLanguage(TAIGA[language])
   }
 
   t(key: i18nKey, params: Params = {}): string {
-    return (this.language() === 'es' ? SPANISH[ENGLISH[key]] : key).replace(
+    return (this.dictionary()?.[ENGLISH[key]] ?? key).replace(
       /\{(\w+)\}/g,
       (match, name: string) => String(params[name] ?? match),
     )
@@ -97,11 +124,21 @@ export class i18nPipe implements PipeTransform {
 }
 
 export const I18N_PROVIDERS = [
-  tuiLanguageSwitcher(async language =>
-    language === TAIGA.es
-      ? import('@taiga-ui/i18n/languages/spanish')
-      : import('@taiga-ui/i18n/languages/english'),
-  ),
+  provideAppInitializer(() => inject(I18n).ready),
+  tuiLanguageSwitcher(async language => {
+    switch (language) {
+      case TAIGA.es:
+        return import('@taiga-ui/i18n/languages/spanish')
+      case TAIGA.de:
+        return import('@taiga-ui/i18n/languages/german')
+      case TAIGA.pl:
+        return import('@taiga-ui/i18n/languages/polish')
+      case TAIGA.fr:
+        return import('@taiga-ui/i18n/languages/french')
+      default:
+        return import('@taiga-ui/i18n/languages/english')
+    }
+  }),
   {
     provide: TUI_NUMBER_FORMAT,
     useFactory: () => {

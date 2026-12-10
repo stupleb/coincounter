@@ -12,7 +12,7 @@ Dark only, `provideTaiga({ mode: 'dark' })`, in the console look: `web/src/theme
 
 ## i18n
 
-English and Spanish. `shared/i18n/en.ts` maps each English string to an id, and `es.ts` maps every id to Spanish. The server words notifications from the same two files. Templates use `| i18n` and code uses `I18n.t()`, both with `{name}` placeholders. Taiga's own strings follow the same choice through `TuiLanguageSwitcherService`. `npm run check` fails on a key missing from `en.ts` or an id missing from `es.ts`.
+English, Spanish, German, Polish and French. `shared/i18n/en.ts` maps each English string to an id, and `es.ts`, `de.ts`, `pl.ts` and `fr.ts` map every id to their language. The server words notifications from the same files, and both sides write numbers with the language's `SEPARATORS` from `shared/api.ts`. Templates use `| i18n` and code uses `I18n.t()`, both with `{name}` placeholders. Taiga's own strings follow the same choice through `TuiLanguageSwitcherService`. `npm run check` fails on a key missing from `en.ts` or an id missing from any other dictionary.
 
 ## Backend
 

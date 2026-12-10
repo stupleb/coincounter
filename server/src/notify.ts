@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer'
 import { describe, NOTICE_OF } from '../../shared/activity.ts'
 import {
   CHANNELS,
+  SEPARATORS,
   type ActivityDetail,
   type Channel,
   type ChannelConfigs,
@@ -14,8 +15,11 @@ import {
   type Smtp,
 } from '../../shared/api.ts'
 import { DAY } from '../../shared/days.ts'
-import { ENGLISH, type I18nKey } from '../../shared/i18n/en.ts'
+import GERMAN from '../../shared/i18n/de.ts'
+import { ENGLISH, type Dictionary, type I18nKey } from '../../shared/i18n/en.ts'
 import SPANISH from '../../shared/i18n/es.ts'
+import FRENCH from '../../shared/i18n/fr.ts'
+import POLISH from '../../shared/i18n/pl.ts'
 import { activity, log } from './activity.ts'
 import type { Db } from './db.ts'
 import { fail, Problem, reason } from './problem.ts'
@@ -37,10 +41,17 @@ interface ChannelRow {
   readonly error: string | null
 }
 
+const DICTIONARIES: Partial<Record<Language, Dictionary>> = {
+  es: SPANISH,
+  de: GERMAN,
+  pl: POLISH,
+  fr: FRENCH,
+}
+
 const say =
   (language: Language) =>
   (key: I18nKey, params: Readonly<Record<string, string | number>> = {}) =>
-    (language === 'es' ? SPANISH[ENGLISH[key]] : key).replace(
+    (DICTIONARIES[language]?.[ENGLISH[key]] ?? key).replace(
       /\{(\w+)\}/g,
       (match, name: string) => String(params[name] ?? match),
     )
@@ -52,12 +63,12 @@ const group = (digits: number, separator: string) =>
 const btc =
   (language: Language) =>
   (sats: number, signed = false) => {
-    const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
+    const { decimalSeparator, thousandSeparator } = SEPARATORS[language]
     const size = Math.abs(sats)
     const fraction = size % 1e8
     const sign = sats < 0 ? '−' : signed && sats > 0 ? '+' : ''
 
-    return `${sign}${group((size - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
+    return `${sign}${group((size - fraction) / 1e8, thousandSeparator)}${decimalSeparator}${String(fraction).padStart(8, '0')} BTC`
   }
 
 const isKey = (text: string): text is I18nKey => text in ENGLISH

@@ -32,8 +32,10 @@ import {
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
 import {
   CURRENCIES,
+  LANGUAGES,
   type Currency,
   type ElectrumCheck,
+  type Language,
   type LndCheck,
   type SettingsPage,
 } from '../../../../../shared/api'
@@ -46,6 +48,14 @@ import { escape } from '../../utils/html'
 import { IDLE_MINUTES, idleTime } from '../../utils/idle'
 import { IMPORT_DIALOG } from './import-dialog'
 import { Notifications } from './notifications'
+
+const LANGUAGE_NAMES: Record<Language, string> = {
+  en: 'English',
+  es: 'Español',
+  de: 'Deutsch',
+  pl: 'Polski',
+  fr: 'Français',
+}
 
 @Component({
   imports: [
@@ -420,31 +430,19 @@ import { Notifications } from './notifications'
           </label>
         </tui-segmented>
       </div>
-      <div tuiCell>
-        <span tuiTitle>{{ 'Language' | i18n }}</span>
-        <tui-segmented>
-          <label>
-            <input
-              type="radio"
-              name="language"
-              value="en"
-              [ngModel]="i18n.language()"
-              (ngModelChange)="i18n.use($event)"
-            />
-            English
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="language"
-              value="es"
-              [ngModel]="i18n.language()"
-              (ngModelChange)="i18n.use($event)"
-            />
-            Español
-          </label>
-        </tui-segmented>
-      </div>
+      <tui-textfield
+        tuiChevron
+        [stringify]="languageName"
+        [tuiTextfieldCleaner]="false"
+      >
+        <label tuiLabel>{{ 'Language' | i18n }}</label>
+        <input
+          tuiSelect
+          [ngModel]="i18n.language()"
+          (ngModelChange)="i18n.use($event)"
+        />
+        <tui-data-list-wrapper *tuiDropdown [items]="languages" />
+      </tui-textfield>
     </section>
     <section tuiCardLarge appearance="floating">
       <header tuiHeader="h6">
@@ -526,6 +524,9 @@ export default class SettingsView {
   protected readonly i18n = inject(I18n)
   protected readonly display = inject(Display)
   protected readonly currencies = CURRENCIES
+  protected readonly languages = LANGUAGES
+  protected readonly languageName = (language: Language) =>
+    LANGUAGE_NAMES[language]
   protected readonly idleChoices = IDLE_MINUTES
   protected readonly idleTime = (minutes: number) =>
     idleTime(this.i18n, minutes)

@@ -24,7 +24,18 @@ export const MULTISIG_SCRIPTS = [
   'sh-wsh-multi',
   'sh-multi',
 ] as const
-export const LANGUAGES = ['en', 'es'] as const
+export const LANGUAGES = ['en', 'es', 'de', 'pl', 'fr'] as const
+// How each language writes a number, in the shape of Taiga's number format.
+export const SEPARATORS = {
+  en: { decimalSeparator: '.', thousandSeparator: ',' },
+  es: { decimalSeparator: ',', thousandSeparator: '.' },
+  de: { decimalSeparator: ',', thousandSeparator: '.' },
+  pl: { decimalSeparator: ',', thousandSeparator: '\u00a0' },
+  fr: { decimalSeparator: ',', thousandSeparator: '\u202f' },
+} as const satisfies Record<
+  Language,
+  { decimalSeparator: string; thousandSeparator: string }
+>
 // Where notifications can go, and which events each one can be sent.
 export const CHANNELS = ['email', 'ntfy', 'telegram'] as const
 export const NOTICES = ['chain', 'node', 'sync', 'weekly', 'monthly'] as const
