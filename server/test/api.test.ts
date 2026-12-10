@@ -15,6 +15,7 @@ import { PriceHistory } from '../src/history.ts'
 import { NodeWatcher } from '../src/lnd.ts'
 import { Notifier } from '../src/notify.ts'
 import { PriceFeed } from '../src/prices.ts'
+import { Store } from '../src/store.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
 const db = open(':memory:')
@@ -391,6 +392,91 @@ test('each day’s balance, priced where a price is known', async () => {
   const page = (await call('GET', `/wallets/${excluded?.id}`)).body
 
   assert.equal(page.series.sats.at(-1), excluded?.sats)
+})
+
+test('transaction labels: set on the wallet page, exported and imported as BIP 329', async () => {
+  const id = new Store(db).addWallet({
+    name: 'Watched',
+    type: 'hardware',
+    notes: '',
+    archived: false,
+    excluded: false,
+    notify: true,
+    balance: null,
+    watch: {
+      key: 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs',
+      script: 'wpkh',
+      gap: 20,
+    },
+    node: false,
+  })
+  const txid = 'ab'.repeat(32)
+  const other = 'cd'.repeat(32)
+  const label = async () =>
+    (await call('GET', `/wallets/${id}`)).body.entries.find(
+      (entry: { txid?: string }) => entry.txid === txid,
+    )?.label
+  const upload = async (text: string) => {
+    const response = await fetch(`${base}/labels`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/jsonl', cookie },
+      body: text,
+    })
+
+    return { status: response.status, body: await response.json() }
+  }
+
+  db.prepare(
+    "INSERT INTO chain_txs (wallet_id, txid, height, day, change, fee) VALUES (?, ?, 100, '2026-01-02', 5000, 0)",
+  ).run(id, txid)
+
+  assert.equal(await label(), '')
+  assert.equal(
+    (await call('PUT', `/labels/${txid}`, { label: ' Rent ' })).status,
+    204,
+  )
+  assert.equal(await label(), 'Rent')
+  assert.match(
+    await (await fetch(`${base}/export.csv`, { headers: { cookie } })).text(),
+    new RegExp(`,Rent,.*,${txid}`),
+  )
+  assert.equal(
+    await (await fetch(`${base}/labels.jsonl`, { headers: { cookie } })).text(),
+    `{"type":"tx","ref":"${txid}","label":"Rent"}\n`,
+  )
+
+  assert.deepEqual(
+    await upload(
+      [
+        JSON.stringify({
+          type: 'tx',
+          ref: txid.toUpperCase(),
+          label: 'Salary',
+        }),
+        JSON.stringify({ type: 'addr', ref: 'bc1qexample', label: 'Cold' }),
+        '',
+        JSON.stringify({ type: 'tx', ref: other, label: 'Gift', origin: 'x' }),
+      ].join('\n'),
+    ),
+    { status: 200, body: { labels: 2, other: 1 } },
+  )
+  assert.equal(await label(), 'Salary')
+  assert.deepEqual(
+    (
+      await upload(
+        `${JSON.stringify({ type: 'tx', ref: txid, label: 'X' })}\nnot json`,
+      )
+    ).body,
+    { error: 'Line {line} is not a BIP 329 label.', params: { line: '2' } },
+  )
+  assert.equal(await label(), 'Salary')
+  assert.deepEqual(
+    (await upload(JSON.stringify({ type: 'addr', ref: 'a', label: 'b' }))).body,
+    { error: 'That file holds no transaction labels.' },
+  )
+
+  await call('PUT', `/labels/${txid}`, { label: '' })
+  assert.equal(await label(), '')
 })
 
 test('each reply names the build of the app the server serves', async () => {

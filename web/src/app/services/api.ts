@@ -12,6 +12,7 @@ import type {
   ElectrumCheck,
   ElectrumSettings,
   ImportPlan,
+  LabelsImport,
   LndCheck,
   LndConnection,
   MoveFields,
@@ -133,6 +134,18 @@ export class Api {
     return firstValueFrom(
       this.http.post<ImportPlan>(`/api/import${apply ? '?apply' : ''}`, csv, {
         headers: { 'content-type': 'text/csv' },
+      }),
+    )
+  }
+
+  saveLabel(txid: string, label: string) {
+    return this.call('PUT', `/labels/${txid}`, { label })
+  }
+
+  importLabels(jsonl: string) {
+    return firstValueFrom(
+      this.http.post<LabelsImport>('/api/labels', jsonl, {
+        headers: { 'content-type': 'application/jsonl' },
       }),
     )
   }

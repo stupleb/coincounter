@@ -464,7 +464,7 @@ import { Notifications } from './notifications'
           <h2>{{ 'Data' | i18n }}</h2>
           <p tuiSubtitle>
             {{
-              'Download every wallet and its full history as a CSV file, or add wallets and entries from one.'
+              'Download every wallet and its full history as a CSV file, or add wallets and entries from one. Transaction labels go in and out as BIP 329 files, the kind Sparrow and other wallets export.'
                 | i18n
             }}
           </p>
@@ -489,6 +489,25 @@ import { Notifications } from './notifications'
         >
           {{ 'Import CSV' | i18n }}
         </button>
+        <a
+          tuiButton
+          appearance="secondary"
+          iconStart="@tui.download"
+          href="/api/labels.jsonl"
+          download
+        >
+          {{ 'Export labels' | i18n }}
+        </a>
+        <label tuiButton appearance="secondary" iconStart="@tui.upload">
+          <input
+            #file
+            type="file"
+            accept=".jsonl,.json,application/jsonl,application/json"
+            hidden
+            (change)="importLabels(file)"
+          />
+          {{ 'Import labels' | i18n }}
+        </label>
       </footer>
     </section>
   `,
@@ -545,6 +564,27 @@ export default class SettingsView {
       currencies: on
         ? [...settings.currencies, code]
         : settings.currencies.filter(tracked => tracked !== code),
+    })
+  }
+
+  protected async importLabels(input: HTMLInputElement) {
+    const file = input.files?.[0]
+
+    input.value = ''
+
+    if (!file) return
+
+    const text = await file.text()
+
+    await this.actions.run(async () => {
+      const { labels } = await this.api.importLabels(text)
+
+      this.notifications
+        .open(
+          escape(this.i18n.t('Imported {count} labels.', { count: labels })),
+          { appearance: 'positive' },
+        )
+        .subscribe()
     })
   }
 

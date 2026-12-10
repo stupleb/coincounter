@@ -175,6 +175,8 @@ export function describe(
           day: activity.day,
         },
       )
+    case 'labels-imported':
+      return say('Imported {count} labels.', { count: activity.labels })
     case 'imported':
       return say('Imported a file. New entries: {entries}.', {
         entries: activity.entries,

@@ -16,6 +16,7 @@ import {
   type ChannelFields,
   type ElectrumCheck,
   type ElectrumSettings,
+  type LabelsImport,
   type LndConnection,
   type MoveFields,
   type Session,
@@ -41,6 +42,7 @@ import { ledgerCsv } from './csv.ts'
 import type { Db } from './db.ts'
 import type { PriceHistory } from './history.ts'
 import { readCsv } from './import.ts'
+import { labelsJsonl, readLabels } from './labels.ts'
 import type { NodeWatcher } from './lnd.ts'
 import type { Notifier } from './notify.ts'
 import type { PriceFeed } from './prices.ts'
@@ -515,6 +517,33 @@ export function api(
     }
 
     response.json(plan)
+  })
+
+  router.put('/labels/:txid', (request, response) => {
+    const txid = String(request.params['txid']).toLowerCase()
+
+    if (!/^[0-9a-f]{64}$/.test(txid)) fail(404, 'Not found')
+
+    store.saveLabel(txid, text(body(request)['label'], NOTE_LENGTH))
+    response.status(204).end()
+  })
+
+  router.get('/labels.jsonl', (_, response) => {
+    response
+      .type('application/jsonl')
+      .attachment(
+        `coincounter-labels-${new Date().toISOString().slice(0, 10)}.jsonl`,
+      )
+      .send(labelsJsonl(store.labels()))
+  })
+
+  router.post('/labels', (request, response) => {
+    const { labels, other } = readLabels(
+      typeof request.body === 'string' ? request.body : invalid(),
+    )
+
+    store.importLabels(labels)
+    response.json({ labels: labels.length, other } satisfies LabelsImport)
   })
 
   router.get('/history', (_, response) => {

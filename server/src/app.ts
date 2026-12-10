@@ -78,7 +78,7 @@ export function server(
   app.use(
     '/api',
     express.json({ limit: '100kb' }),
-    express.text({ type: 'text/csv', limit: '5mb' }),
+    express.text({ type: ['text/csv', 'application/jsonl'], limit: '5mb' }),
     (request, response, next) => {
       const start = performance.now()
 

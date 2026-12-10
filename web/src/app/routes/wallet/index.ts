@@ -31,6 +31,7 @@ import type {
   BalanceEntry,
   Entry,
   MoveEntry,
+  TxEntry,
   Wallet,
 } from '../../../../../shared/api'
 import { Chart } from '../../components/chart'
@@ -44,6 +45,7 @@ import { escape } from '../../utils/html'
 import { TYPES } from '../../utils/wallet-types'
 import { SCRIPTS } from '../../utils/watch-scripts'
 import { BALANCE_DIALOG } from './balance-dialog'
+import { LABEL_DIALOG } from './label-dialog'
 import { MOVE_DIALOG } from './move-dialog'
 
 @Component({
@@ -242,6 +244,9 @@ import { MOVE_DIALOG } from './move-dialog'
                   @if (entry.kind === 'tx') {
                     ·
                     <code>{{ entry.txid.slice(0, 8) }}…</code>
+                    @if (entry.label) {
+                      · {{ entry.label }}
+                    }
                   } @else if (entry.kind === 'node') {
                     ·
                     {{
@@ -264,7 +269,18 @@ import { MOVE_DIALOG } from './move-dialog'
               {{ entry.change | amount: true }}
               <span tuiSubtitle>{{ entry.after | amount }}</span>
             </span>
-            @if (entry.kind === 'balance' || entry.kind === 'move') {
+            @if (entry.kind === 'tx') {
+              <button
+                tuiIconButton
+                appearance="flat-grayscale"
+                size="s"
+                type="button"
+                iconStart="@tui.tag"
+                (click)="label(entry)"
+              >
+                {{ 'Label' | i18n }}
+              </button>
+            } @else if (entry.kind === 'balance' || entry.kind === 'move') {
               <button
                 tuiIconButton
                 appearance="flat-grayscale"
@@ -431,6 +447,12 @@ export default class WalletView {
   protected balance(wallet: number, entry: BalanceEntry | null) {
     this.dialogs
       .open<boolean>(BALANCE_DIALOG, { data: { wallet, entry } })
+      .subscribe(() => this.page.reload())
+  }
+
+  protected label(entry: TxEntry) {
+    this.dialogs
+      .open<boolean>(LABEL_DIALOG, { data: entry })
       .subscribe(() => this.page.reload())
   }
 

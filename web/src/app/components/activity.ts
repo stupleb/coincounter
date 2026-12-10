@@ -31,6 +31,7 @@ const ICONS: Partial<Record<Activity['kind'], string>> = {
   'wallet-archived': '@tui.archive',
   'wallet-unarchived': '@tui.archive-restore',
   imported: '@tui.file-up',
+  'labels-imported': '@tui.tag',
   settings: '@tui.settings',
   'lnd-saved': '@tui.settings',
   'lnd-removed': '@tui.settings',

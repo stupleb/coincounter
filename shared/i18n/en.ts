@@ -90,7 +90,6 @@ export const ENGLISH = {
   'Filter by type': 91,
   '{amount} in the wallets shown': 92,
   'Data': 93,
-  'Download every wallet and its full history as a CSV file, or add wallets and entries from one.': 94,
   'Export CSV': 95,
   'Price history': 96,
   'The closing price of one bitcoin on each UTC day, as CoinCounter keeps it.': 97,
@@ -345,6 +344,13 @@ export const ENGLISH = {
   'Not syncing: {wallets}.': 373,
   'A summary each Monday': 374,
   'A summary on the 1st of each month': 375,
+  'Label': 390,
+  'Export labels': 391,
+  'Import labels': 392,
+  'Imported {count} labels.': 393,
+  'That file holds no transaction labels.': 394,
+  'Line {line} is not a BIP 329 label.': 395,
+  'Download every wallet and its full history as a CSV file, or add wallets and entries from one. Transaction labels go in and out as BIP 329 files, the kind Sparrow and other wallets export.': 396,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

@@ -100,6 +100,12 @@ export interface WatchInfo {
   readonly pending: number
 }
 
+// What a BIP 329 import added, and how many labels of other things it passed over.
+export interface LabelsImport {
+  readonly labels: number
+  readonly other: number
+}
+
 export interface WatchPreview {
   readonly script: WatchScript | MultisigScript
   // Whether the key leaves the address type to be chosen.
@@ -152,6 +158,8 @@ export interface TxEntry extends Change {
   readonly txid: string
   readonly day: string
   readonly fee: number
+  // The user's label, or empty.
+  readonly label: string
   // Another watched wallet on the other side of the transaction.
   readonly other: { readonly id: number; readonly name: string } | null
 }
@@ -338,6 +346,7 @@ export type ActivityDetail =
       readonly sats: number
     }
   | { readonly kind: 'imported'; readonly entries: number }
+  | { readonly kind: 'labels-imported'; readonly labels: number }
   | {
       readonly kind: 'channel-saved' | 'channel-removed'
       readonly channel: Channel
