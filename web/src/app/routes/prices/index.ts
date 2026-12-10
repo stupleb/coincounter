@@ -38,7 +38,7 @@ const PAGE = 30
     <header tuiHeader>
       <hgroup tuiTitle>
         <p tuiCaption>
-          <a tuiLink routerLink="/settings">{{ 'Settings' | i18n }}</a>
+          <a tuiLink routerLink="/fiat">{{ 'Fiat' | i18n }}</a>
         </p>
         <h1>{{ 'Price history' | i18n }}</h1>
         <p tuiSubtitle>

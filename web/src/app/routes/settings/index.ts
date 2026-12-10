@@ -6,7 +6,6 @@ import {
   signal,
 } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { RouterLink } from '@angular/router'
 import {
   TuiButton,
   TuiCell,
@@ -52,7 +51,6 @@ import { Notifications } from './notifications'
   imports: [
     FormsModule,
     Notifications,
-    RouterLink,
     TuiButton,
     TuiButtonLoading,
     TuiCardLarge,
@@ -119,16 +117,6 @@ import { Notifications } from './notifications'
       } @else {
         <tui-loader />
       }
-      <footer>
-        <a
-          tuiButton
-          appearance="secondary"
-          iconStart="@tui.history"
-          routerLink="/settings/prices"
-        >
-          {{ 'Price history' | i18n }}
-        </a>
-      </footer>
     </section>
     <section tuiCardLarge appearance="floating" tuiForm="m">
       <header tuiHeader="h6">
@@ -695,6 +683,7 @@ export default class SettingsView {
       this.session.state.update(state => ({
         ...state,
         idleMinutes: settings.idleMinutes,
+        fiat: settings.fiat,
       }))
     } else {
       this.settings.reload()

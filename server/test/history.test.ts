@@ -255,3 +255,29 @@ test('asks the ECB nothing for days without a USD close', async () => {
 
   assert.equal(asked, false)
 })
+
+test('says whether a run is under way', async () => {
+  const db = open(':memory:')
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const history = new PriceHistory(
+    db,
+    [
+      {
+        name: 'A',
+        currencies: ['USD'],
+        closes: async () => {
+          await promise
+
+          return new Map()
+        },
+      },
+    ],
+    noRates,
+  )
+  const run = history.record(NOW)
+
+  assert.equal(history.filling, true)
+  resolve()
+  await run
+  assert.equal(history.filling, false)
+})

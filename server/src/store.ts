@@ -157,7 +157,7 @@ export class Store {
     this.db = db
   }
 
-  summary(): Summary {
+  summary(): Omit<Summary, 'pricing'> {
     const ledger = this.ledger()
     const counted = ledger.filter(({ wallet }) => !wallet.excluded)
     const prices = this.prices()

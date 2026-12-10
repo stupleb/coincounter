@@ -16,11 +16,18 @@ export const routes: Routes = [
     children: [
       { path: 'wallets', loadComponent: () => import('./routes/wallets') },
       { path: 'wallets/:id', loadComponent: () => import('./routes/wallet') },
-      { path: 'settings', loadComponent: () => import('./routes/settings') },
       {
-        path: 'settings/prices',
+        path: 'fiat',
+        canMatch: [() => inject(Session).state().fiat],
+        loadComponent: () => import('./routes/fiat'),
+      },
+      {
+        path: 'fiat/prices',
+        canMatch: [() => inject(Session).state().fiat],
         loadComponent: () => import('./routes/prices'),
       },
+      { path: 'settings/prices', redirectTo: 'fiat/prices' },
+      { path: 'settings', loadComponent: () => import('./routes/settings') },
       { path: '**', redirectTo: 'wallets' },
     ],
   },

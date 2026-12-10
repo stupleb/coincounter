@@ -351,6 +351,16 @@ export const ENGLISH = {
   'That file holds no transaction labels.': 394,
   'Line {line} is not a BIP 329 label.': 395,
   'Download every wallet and its full history as a CSV file, or add wallets and entries from one. Transaction labels go in and out as BIP 329 files, the kind Sparrow and other wallets export.': 396,
+  'Fiat': 417,
+  'Fetching past prices…': 418,
+  "No price is known before {day}, so coins held earlier count as bought at that day's close.": 419,
+  'Cost basis': 410,
+  'Average cost': 411,
+  '{amount} per BTC': 412,
+  'Cost': 413,
+  'Unrealized gain': 414,
+  'Realized gain': 415,
+  'Each rise in the total counts as bought, and each fall as sold, at the closing price of that day in {currency}.': 416,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

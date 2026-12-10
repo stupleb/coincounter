@@ -49,6 +49,7 @@ export interface Session {
   readonly authenticated: boolean
   // Minutes without activity before a signed-in browser signs out; 0 for never.
   readonly idleMinutes: number
+  readonly fiat: boolean
 }
 
 export interface WalletFields {
@@ -215,6 +216,8 @@ export interface Summary {
   readonly wallets: readonly Wallet[]
   readonly prices: readonly Price[]
   readonly series: Series
+  // Whether past prices are still being fetched.
+  readonly pricing: boolean
 }
 
 export interface WalletPage {

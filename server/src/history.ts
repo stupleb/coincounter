@@ -194,6 +194,10 @@ export class PriceHistory {
     this.rates = rates
   }
 
+  get filling() {
+    return this.running !== null
+  }
+
   start(every = HOUR) {
     void this.record()
     setInterval(() => void this.record(), every)

@@ -79,6 +79,7 @@ test('signing in', async () => {
     configured: false,
     authenticated: false,
     idleMinutes: 0,
+    fiat: false,
   })
   assert.equal((await call('POST', '/login', { password: 'x' })).status, 503)
 
@@ -371,7 +372,7 @@ test('each day’s balance, priced where a price is known', async () => {
     new Date().toISOString(),
   )
 
-  const { series, total, wallets } = (await call('GET', '/summary'))
+  const { series, total, wallets, pricing } = (await call('GET', '/summary'))
     .body as Summary
   const index = (day: string) =>
     (Date.parse(day) - Date.parse(series.from)) / 86_400_000
@@ -387,6 +388,7 @@ test('each day’s balance, priced where a price is known', async () => {
   assert.equal(usd?.prices[index('2026-12-06')], 100)
   assert.equal(usd?.prices[index('2026-12-07')], 110)
   assert.equal(usd?.prices.at(-1), 120)
+  assert.equal(pricing, false)
 
   const excluded = wallets.find(wallet => wallet.excluded)
   const page = (await call('GET', `/wallets/${excluded?.id}`)).body

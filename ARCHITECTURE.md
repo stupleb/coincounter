@@ -59,6 +59,10 @@ Archived wallets still count in the total and keep syncing, but a move can't go 
 | AUD           | Kraken (last 720 days), BTC Markets               |
 | CAD, CHF      | Kraken (last 720 days); derived before then       |
 
+## Cost basis
+
+The Fiat page works out the total's average-cost basis in the browser, from the summary's series (`shared/cost.ts`): each day's rise in the counted total counts as bought, and each fall as sold, at that day's close in the currency the chart shows (the first tracked one when it shows bitcoin), or the nearest known close. A sale takes its share of the cost and realizes the difference. Moves between wallets change the total only by their fee, so only the fee counts as sold. It shows the average cost per bitcoin, the cost left, the gain on today's value and the realized gain.
+
 ## Watch-only wallets
 
 A wallet can be watched from a public key instead of kept by hand. `server/src/watch.ts` reads an xpub, ypub or zpub (or the tpub, upub and vpub of test networks) a single-key descriptor (`pkh`, `sh(wpkh)`, `wpkh`, `tr`), or a multisig one (`multi` or `sortedmulti` in `wsh`, `sh(wsh)` or `sh`, up to 20 keys, or 15 in `sh`, all on one network), alone or as the receiving and change pair many wallets export. A multisig address is the keys' child public keys at that index, in the descriptor's order or sorted, in a bare multisig script inside its wrapper. It checks a descriptor's BIP 380 checksum when there is one, refuses private keys, and stores a descriptor over both chains, `/<0;1>/*`. A bare xpub or tpub leaves the address type to the user.

@@ -22,6 +22,7 @@ import {
   type Session,
   type SettingsPage,
   type Smtp,
+  type Summary,
   type WalletFields,
   type WatchFields,
   type WatchPreview,
@@ -267,6 +268,9 @@ const id = (request: Request) =>
 
 const body = (request: Request) => record(request.body ?? {})
 
+const fiatOn = (db: Db) =>
+  db.prepare('SELECT fiat FROM settings').pluck().get() === 1
+
 export function api(
   db: Db,
   password: Password,
@@ -287,6 +291,7 @@ export function api(
       configured: password.configured,
       authenticated,
       idleMinutes: authenticated ? idleMinutes(db) : 0,
+      fiat: authenticated && fiatOn(db),
     } satisfies Session)
   })
 
@@ -329,6 +334,7 @@ export function api(
         configured: true,
         authenticated: true,
         idleMinutes: idleMinutes(db),
+        fiat: fiatOn(db),
       } satisfies Session)
   })
 
@@ -338,6 +344,7 @@ export function api(
       configured: password.configured,
       authenticated: false,
       idleMinutes: 0,
+      fiat: false,
     } satisfies Session)
   })
 
@@ -357,7 +364,10 @@ export function api(
   })
 
   router.get('/summary', (_, response) => {
-    response.json(store.summary())
+    response.json({
+      ...store.summary(),
+      pricing: history.filling,
+    } satisfies Summary)
   })
 
   router.post('/wallets', (request, response) => {
