@@ -47,6 +47,7 @@ const mempool = (() => {
     return null
   }
 })()
+const socks = env['TOR_SOCKS_SERVER'] || null
 const security = SMTP_SECURITY.find(mode => mode === env['SMTP_SECURITY'])
 const smtp = env['SMTP_HOST']
   ? {
@@ -90,6 +91,11 @@ if (lnd && (!hostPort(lnd.address) || !lnd.macaroon || !lnd.cert)) {
   process.exit(1)
 }
 
+if (socks && !hostPort(socks)) {
+  console.error('TOR_SOCKS_SERVER must be host:port, such as 10.0.3.1:9050.')
+  process.exit(1)
+}
+
 if (!mempool) {
   console.error(
     'MEMPOOL_URLS must be a JSON array of http or https addresses, such as ["http://10.0.0.2:4080"].',
@@ -100,7 +106,7 @@ if (!mempool) {
 const db = openData()
 const feed = new PriceFeed(db)
 const history = new PriceHistory(db)
-const notifier = new Notifier(db, smtp)
+const notifier = new Notifier(db, smtp, { socks, tor: dataPath('tor.json') })
 const changed = () => {
   void history.record()
   void notifier.deliver()
@@ -150,4 +156,5 @@ server(
   logs.info(
     `mempool: ${mempool.length ? `${mempool.length} addresses, set where CoinCounter runs` : 'none'}`,
   )
+  logs.info(`tor: ${socks ? `${socks}, set where CoinCounter runs` : 'none'}`)
 })

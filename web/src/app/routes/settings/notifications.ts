@@ -20,8 +20,10 @@ import {
 } from '@taiga-ui/core'
 import {
   TuiButtonLoading,
+  TuiCopy,
   TuiInputNumber,
   TuiSegmented,
+  TuiTextarea,
   TuiTooltip,
 } from '@taiga-ui/kit'
 import { TuiCardLarge, TuiForm, TuiHeader } from '@taiga-ui/layout'
@@ -53,6 +55,7 @@ const NOTICE_LABELS: Record<Notice, i18nKey> = {
     TuiButtonLoading,
     TuiCardLarge,
     TuiCheckbox,
+    TuiCopy,
     TuiForm,
     TuiHeader,
     TuiIcon,
@@ -63,6 +66,7 @@ const NOTICE_LABELS: Record<Notice, i18nKey> = {
     TuiNotification,
     TuiNumberFormat,
     TuiSegmented,
+    TuiTextarea,
     TuiTitle,
     TuiTooltip,
     WhenPipe,
@@ -229,6 +233,70 @@ const NOTICE_LABELS: Record<Notice, i18nKey> = {
               <input tuiInput placeholder="123456789" [(ngModel)]="chat" />
             </tui-textfield>
           }
+          @case ('nostr') {
+            <tui-textfield>
+              <label tuiLabel>{{ 'Your npub' | i18n }}</label>
+              <input
+                tuiInput
+                autocomplete="off"
+                placeholder="npub1…"
+                [(ngModel)]="npub"
+              />
+              <tui-icon [tuiTooltip]="npubHelp" />
+            </tui-textfield>
+            <ng-template #npubHelp>
+              {{
+                'Messages arrive as encrypted NIP-17 direct messages, which most Nostr apps show.'
+                  | i18n
+              }}
+            </ng-template>
+            <tui-textfield>
+              <label tuiLabel>{{ 'Relays' | i18n }}</label>
+              <textarea
+                tuiTextarea
+                placeholder="wss://nos.lol"
+                [(ngModel)]="relays"
+              ></textarea>
+              <tui-icon [tuiTooltip]="relaysHelp" />
+            </tui-textfield>
+            <ng-template #relaysHelp>
+              {{
+                'One per line. CoinCounter also sends to the relays your npub lists for direct messages. A .onion relay goes through Tor.'
+                  | i18n
+              }}
+            </ng-template>
+            <tui-textfield>
+              <label tuiLabel>{{ "CoinCounter's npub" | i18n }}</label>
+              <input tuiInput [readonly]="true" [value]="page.nostrSender" />
+              <tui-icon tuiCopy />
+              <tui-icon [tuiTooltip]="senderHelp" />
+            </tui-textfield>
+            <ng-template #senderHelp>
+              {{
+                'Each message comes wrapped by a one-time key, so a restricted relay takes it only if it accepts events that tag your npub. This npub signs only the profile that names it CoinCounter.'
+                  | i18n
+              }}
+            </ng-template>
+            @if (nsec(); as nsec) {
+              <tui-textfield>
+                <label tuiLabel>{{ "CoinCounter's nsec" | i18n }}</label>
+                <input tuiInput [readonly]="true" [value]="nsec" />
+                <tui-icon tuiCopy />
+              </tui-textfield>
+            } @else {
+              <button
+                tuiButton
+                appearance="flat"
+                size="s"
+                type="button"
+                class="reveal"
+                [loading]="revealing()"
+                (click)="reveal()"
+              >
+                {{ 'Show its nsec' | i18n }}
+              </button>
+            }
+          }
         }
         <fieldset>
           <legend>{{ 'Send a message when' | i18n }}</legend>
@@ -287,6 +355,10 @@ const NOTICE_LABELS: Record<Notice, i18nKey> = {
       margin-block-end: 1.5rem;
     }
 
+    .reveal {
+      align-self: start;
+    }
+
     .note {
       margin: 0;
       color: var(--tui-text-secondary);
@@ -305,6 +377,7 @@ export class Notifications {
     { channel: 'email', label: 'Email' },
     { channel: 'ntfy', label: 'ntfy' },
     { channel: 'telegram', label: 'Telegram' },
+    { channel: 'nostr', label: 'Nostr' },
   ] as const
   protected readonly securities = [
     { security: 'starttls', label: 'STARTTLS' },
@@ -354,6 +427,16 @@ export class Notifications {
   protected readonly chat = linkedSignal(() =>
     this.page.hasValue() ? (this.page.value().telegram?.config.chat ?? '') : '',
   )
+  protected readonly nsec = signal('')
+  protected readonly revealing = signal(false)
+  protected readonly npub = linkedSignal(() =>
+    this.page.hasValue() ? (this.page.value().nostr?.config.to ?? '') : '',
+  )
+  protected readonly relays = linkedSignal(() =>
+    this.page.hasValue()
+      ? (this.page.value().nostr?.config.relays ?? []).join('\n')
+      : '',
+  )
 
   protected kept(secret: boolean | undefined) {
     return secret ? this.i18n.t('Leave empty to keep the one saved.') : ''
@@ -384,6 +467,18 @@ export class Notifications {
       this.problem.set(this.i18n.explain(error))
     } finally {
       this.saving.set(false)
+    }
+  }
+
+  protected async reveal() {
+    this.revealing.set(true)
+
+    try {
+      this.nsec.set((await this.api.nostrKey()).nsec)
+    } catch (error) {
+      this.problem.set(this.i18n.explain(error))
+    } finally {
+      this.revealing.set(false)
     }
   }
 
@@ -428,6 +523,14 @@ export class Notifications {
         return {
           ...common,
           config: { token: this.botToken(), chat: this.chat() },
+        }
+      case 'nostr':
+        return {
+          ...common,
+          config: {
+            to: this.npub(),
+            relays: this.relays().split(/\s+/).filter(Boolean),
+          },
         }
     }
   }

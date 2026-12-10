@@ -236,7 +236,7 @@ const telegram = (token = TOKEN): ChannelFields<'telegram'> => ({
 
 test('a channel is kept only once its test message goes through, and its secret stays on the server', async () => {
   const db = open(':memory:')
-  const notifier = new Notifier(db, null, base)
+  const notifier = new Notifier(db, null, { telegram: base })
 
   posts.length = 0
   await notifier.save('ntfy', ntfy())
@@ -302,7 +302,7 @@ test('a channel is kept only once its test message goes through, and its secret 
 test('events go to the channels that take them, but not for a silenced wallet', async () => {
   const db = open(':memory:')
   const store = new Store(db)
-  const notifier = new Notifier(db, null, base)
+  const notifier = new Notifier(db, null, { telegram: base })
   const loud = store.addWallet(wallet('Vault'))
   const quiet = store.addWallet(wallet('Spare', false))
 
@@ -354,7 +354,7 @@ test('events go to the channels that take them, but not for a silenced wallet', 
 
 test('a failed send shows on the channel and is tried again later', async () => {
   const db = open(':memory:')
-  const notifier = new Notifier(db, null, base)
+  const notifier = new Notifier(db, null, { telegram: base })
   const id = new Store(db).addWallet(wallet('Vault'))
   const received = (sats: number) =>
     log(
@@ -481,7 +481,7 @@ test('a channel can take any language, and one saved before German, Polish and F
   )
 
   posts.length = 0
-  await new Notifier(db, null, base).save('ntfy', {
+  await new Notifier(db, null, { telegram: base }).save('ntfy', {
     ...ntfy(),
     language: 'pl',
   })

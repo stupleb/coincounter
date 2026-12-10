@@ -45,6 +45,7 @@ import type { PriceHistory } from './history.ts'
 import { readCsv } from './import.ts'
 import { labelsJsonl, readLabels } from './labels.ts'
 import type { NodeWatcher } from './lnd.ts'
+import { publicKeyOf } from './nostr.ts'
 import type { Notifier } from './notify.ts'
 import type { PriceFeed } from './prices.ts'
 import { fail, type Message } from './problem.ts'
@@ -222,6 +223,41 @@ const ntfy = (body: Body): ChannelConfigs['ntfy'] => {
   }
 }
 
+const nostr = (body: Body): ChannelConfigs['nostr'] => {
+  const to = text(body['to'], 200)
+  const relays = Array.isArray(body['relays'])
+    ? [
+        ...new Set(
+          (body['relays'] as unknown[])
+            .map(relay => text(relay, 300))
+            .filter(Boolean),
+        ),
+      ]
+    : invalid()
+
+  if (!publicKeyOf(to)) fail(400, 'Enter your npub, such as npub1….')
+
+  if (!relays.length || relays.length > 10) {
+    fail(400, 'Enter one to ten relays, such as wss://nos.lol.')
+  }
+
+  for (const relay of relays) {
+    const url = URL.parse(relay)
+
+    if (
+      !url ||
+      !['wss:', 'ws:'].includes(url.protocol) ||
+      url.username ||
+      url.search ||
+      url.hash
+    ) {
+      fail(400, 'Enter each relay as a wss:// or ws:// address.')
+    }
+  }
+
+  return { to, relays }
+}
+
 const telegram = (body: Body): ChannelConfigs['telegram'] => ({
   token: matching(
     body['token'] ?? '',
@@ -252,7 +288,9 @@ const channelFields = (kind: Channel, body: Body): ChannelFields => {
           }
         : kind === 'ntfy'
           ? ntfy(config)
-          : telegram(config),
+          : kind === 'nostr'
+            ? nostr(config)
+            : telegram(config),
     notices: NOTICES.filter(notice => notices.includes(notice)),
     language:
       LANGUAGES.find(language => language === body['language']) ?? invalid(),
@@ -625,6 +663,10 @@ export function api(
 
   router.get('/notifications', (_, response) => {
     response.json(notifier.page())
+  })
+
+  router.get('/notifications/nostr/key', (_, response) => {
+    response.json({ nsec: notifier.nostrSecret() })
   })
 
   router.put('/notifications/:channel', async (request, response) => {

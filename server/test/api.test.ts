@@ -554,6 +554,18 @@ test('the web files go out compressed', async () => {
   }
 })
 
+test('the Nostr sender’s nsec goes only to a signed-in browser', async () => {
+  const shown = await call('GET', '/notifications/nostr/key')
+
+  assert.equal(shown.status, 200)
+  assert.match(shown.body.nsec, /^nsec1/)
+  assert.equal(
+    (await call('GET', '/notifications/nostr/key', undefined, { cookie: '' }))
+      .status,
+    401,
+  )
+})
+
 test('five wrong passwords lock sign-in, sent at once or not', async () => {
   const statuses = await Promise.all(
     Array.from(

@@ -181,6 +181,10 @@ export class Api {
     return this.call('PUT', `/notifications/${channel}`, fields)
   }
 
+  nostrKey() {
+    return this.call<{ nsec: string }>('GET', '/notifications/nostr/key')
+  }
+
   removeChannel(channel: Channel) {
     return this.call('DELETE', `/notifications/${channel}`)
   }
