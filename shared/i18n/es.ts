@@ -362,4 +362,8 @@ export default {
   417: 'Fiat',
   418: 'Obteniendo precios pasados…',
   419: 'No se conoce ningún precio antes del {day}, así que las monedas que ya tenías cuentan como compradas al cierre de ese día.',
+  450: 'Otros monederos',
+  451: 'Ver como gráfico circular',
+  452: 'Ver como barra',
+  453: 'Reparto del total: {parts}',
 } satisfies Dictionary

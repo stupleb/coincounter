@@ -9,6 +9,12 @@
   --cc-purple-light: #c4b0ff;
   --cc-warm: 243 234 217;
   --cc-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --cc-series-1: #8b5cf6;
+  --cc-series-2: #d28e05;
+  --cc-series-3: #338ced;
+  --cc-series-4: #e76624;
+  --cc-series-5: #00a888;
+  --cc-series-other: #6e665c;
 
   --tui-typography-family-display: 'Space Grotesk', system-ui, sans-serif;
   --tui-typography-family-text: system-ui, sans-serif;
@@ -74,4 +80,9 @@ tui-dialog[data-size][data-size] {
 [tuiCheckbox] {
   --tui-border-normal: rgb(var(--cc-warm) / 0.45);
   --tui-border-hover: rgb(var(--cc-warm) / 0.6);
+}
+
+tui-pie-chart path {
+  stroke: var(--tui-background-base);
+  stroke-width: 1.5;
 }

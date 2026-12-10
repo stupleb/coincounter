@@ -26,12 +26,14 @@ import {
 } from '../../../../../shared/api'
 import { Allocation } from '../../components/allocation'
 import { Chart } from '../../components/chart'
+import { WalletSplitChart } from '../../components/wallet-split'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
 import { I18n, i18nPipe, type i18nKey } from '../../i18n/i18n'
 import { AmountPipe } from '../../pipes/amount'
 import { FiatPipe, RatePipe, WhenPipe } from '../../pipes/fiat'
 import { Api } from '../../services/api'
 import { Display, type Sort } from '../../services/display'
+import { walletSplit } from '../../utils/wallet-split'
 import { TYPES } from '../../utils/wallet-types'
 import { WalletRow } from './row'
 
@@ -62,6 +64,7 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
     TuiSegmented,
     TuiTitle,
     WalletRow,
+    WalletSplitChart,
     i18nPipe,
   ],
   template: `
@@ -149,6 +152,9 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
           </span>
         </div>
       }
+      @if (split().parts.length > 1 && !display.hidden()) {
+        <app-wallet-split [split]="split()" />
+      }
       @if (summary.wallets.length) {
         <ng-container
           *ngTemplateOutlet="list; context: { $implicit: groups().counted }"
@@ -205,6 +211,7 @@ const SORTS: readonly { readonly sort: Sort; readonly label: i18nKey }[] = [
             <a
               [appWallet]="wallet"
               [price]="price()"
+              [color]="split().colors.get(wallet.id)"
               [routerLink]="['/wallets', wallet.id]"
             ></a>
           }
@@ -258,6 +265,9 @@ export default class Wallets {
     )
   })
   protected readonly archived = signal(false)
+  protected readonly split = computed(() =>
+    walletSplit(this.summary.value()?.wallets ?? []),
+  )
   private readonly refresh = interval(60_000)
     .pipe(takeUntilDestroyed())
     .subscribe(() => this.summary.reload())

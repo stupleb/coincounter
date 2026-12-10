@@ -361,6 +361,10 @@ export const ENGLISH = {
   'Unrealized gain': 414,
   'Realized gain': 415,
   'Each rise in the total counts as bought, and each fall as sold, at the closing price of that day in {currency}.': 416,
+  'Other wallets': 450,
+  'Show as a pie chart': 451,
+  'Show as a bar': 452,
+  'Split of the total: {parts}': 453,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

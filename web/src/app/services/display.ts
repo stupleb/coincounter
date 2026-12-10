@@ -5,12 +5,14 @@ import { CURRENCIES, type Currency } from '../../../../shared/api'
 
 export type Unit = 'btc' | 'sats'
 export type Sort = 'name' | 'sats' | 'updated'
+export type Split = 'bar' | 'pie'
 
 const UNIT = 'coincounter.unit'
 const HIDDEN = 'coincounter.hidden'
 const SORT = 'coincounter.sort'
 const DESCENDING = 'coincounter.descending'
 const CURRENCY = 'coincounter.currency'
+const SPLIT = 'coincounter.split'
 const SORTS: readonly Sort[] = ['name', 'sats', 'updated']
 
 // How this browser shows amounts and orders wallets.
@@ -30,6 +32,9 @@ export class Display {
     CURRENCIES.find(currency => currency === this.storage?.getItem(CURRENCY)) ??
       '',
   )
+  readonly split = signal<Split>(
+    this.storage?.getItem(SPLIT) === 'pie' ? 'pie' : 'bar',
+  )
 
   constructor() {
     effect(() => {
@@ -38,6 +43,7 @@ export class Display {
       this.storage?.setItem(SORT, this.sort())
       this.storage?.setItem(DESCENDING, String(this.descending()))
       this.storage?.setItem(CURRENCY, this.currency())
+      this.storage?.setItem(SPLIT, this.split())
     })
   }
 
