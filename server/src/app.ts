@@ -42,6 +42,7 @@ export function server(
   nodes: NodeWatcher,
   notifier: Notifier,
   browser: string | null,
+  mempool: readonly string[] = [],
 ) {
   const app = express()
   // Tells a page left open that the app was updated under it.
@@ -93,7 +94,7 @@ export function server(
       )
       next()
     },
-    api(db, password, feed, history, watcher, nodes, notifier),
+    api(db, password, feed, history, watcher, nodes, notifier, mempool),
   )
 
   if (browser) {

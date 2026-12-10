@@ -32,6 +32,10 @@ const transaction = (
   return tx
 }
 
+// What an Electrum server's status stands for: null without history, else one hash per history.
+const status = (history: readonly unknown[] = []) =>
+  history.length ? JSON.stringify(history) : null
+
 // A block header whose timestamp is 2026-12-08 12:00 UTC.
 const HEADER = (() => {
   const bytes = new Uint8Array(80)
@@ -66,11 +70,13 @@ test('a receive, then a spend with change, seen from the wallet', async () => {
   ])
   const client = {
     request: async <T>(method: string, [param]: readonly unknown[] = []) =>
-      (method === 'blockchain.scripthash.get_history'
-        ? (histories.get(String(param)) ?? [])
-        : method === 'blockchain.transaction.get'
-          ? raw.get(String(param))
-          : HEADER) as T,
+      (method === 'blockchain.scripthash.subscribe'
+        ? status(histories.get(String(param)))
+        : method === 'blockchain.scripthash.get_history'
+          ? (histories.get(String(param)) ?? [])
+          : method === 'blockchain.transaction.get'
+            ? raw.get(String(param))
+            : HEADER) as T,
   }
   const txs = await scan(client, WATCH, 5, new Map())
 
@@ -95,6 +101,50 @@ test('a receive, then a spend with change, seen from the wallet', async () => {
   )
 })
 
+test('a second scan asks again only for statuses, while nothing changed', async () => {
+  const receive = output(WATCH, 0, 0).script
+  const funding = transaction([['33'.repeat(32), 0]], [[SOMEONE, 70_000]])
+  const incoming = transaction([[funding.id, 0]], [[receive, 60_000]])
+  const raw = new Map(
+    [funding, incoming].map(tx => [tx.id, hex.encode(tx.toBytes())]),
+  )
+  const histories = new Map([
+    [scripthash(receive), [{ tx_hash: incoming.id, height: 101 }]],
+  ])
+  const asked: string[] = []
+  const client = {
+    request: async <T>(method: string, [param]: readonly unknown[] = []) => {
+      asked.push(method)
+
+      return (
+        method === 'blockchain.scripthash.subscribe'
+          ? status(histories.get(String(param)))
+          : method === 'blockchain.scripthash.get_history'
+            ? histories.get(String(param))
+            : method === 'blockchain.transaction.get'
+              ? raw.get(String(param))
+              : HEADER
+      ) as T
+    },
+  }
+  const statuses = new Map()
+  const first = await scan(client, WATCH, 5, new Map(), statuses)
+
+  asked.length = 0
+
+  const second = await scan(
+    client,
+    WATCH,
+    5,
+    new Map(first.map(tx => [tx.txid, tx])),
+    statuses,
+  )
+
+  assert.deepEqual(second, first)
+  assert.ok(asked.length > 0)
+  assert.ok(asked.every(method => method === 'blockchain.scripthash.subscribe'))
+})
+
 test('a sync reports a receipt when seen and when confirmed, and leaves an unchanged wallet alone', async () => {
   const receive = output(WATCH, 0, 0).script
   const funding = transaction([['22'.repeat(32), 0]], [[SOMEONE, 60_000]])
@@ -112,13 +162,15 @@ test('a sync reports a receipt when seen and when confirmed, and leaves an uncha
             genesis_hash:
               '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f',
           }
-        : method === 'blockchain.scripthash.get_history'
-          ? param === scripthash(receive)
-            ? history
-            : []
-          : method === 'blockchain.transaction.get'
-            ? raw.get(String(param))
-            : HEADER
+        : method === 'blockchain.scripthash.subscribe'
+          ? status(param === scripthash(receive) ? history : [])
+          : method === 'blockchain.scripthash.get_history'
+            ? param === scripthash(receive)
+              ? history
+              : []
+            : method === 'blockchain.transaction.get'
+              ? raw.get(String(param))
+              : HEADER
   const electrum = createServer(socket => {
     let buffer = ''
 

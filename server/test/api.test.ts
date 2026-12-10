@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { ElectrumSettings, Summary } from '../../shared/api.ts'
+import type { ElectrumSettings, Session, Summary } from '../../shared/api.ts'
 import { server } from '../src/app.ts'
 import { hashPassword, Password } from '../src/auth.ts'
 import { open } from '../src/db.ts'
@@ -20,7 +20,11 @@ import { Store } from '../src/store.ts'
 const dir = mkdtempSync(join(tmpdir(), 'coincounter-'))
 const db = open(':memory:')
 const password = new Password(join(dir, 'password'))
-const serve = (watcher: Watcher, browser: string | null = null) =>
+const serve = (
+  watcher: Watcher,
+  browser: string | null = null,
+  mempool: string[] = [],
+) =>
   server(
     db,
     password,
@@ -30,6 +34,7 @@ const serve = (watcher: Watcher, browser: string | null = null) =>
     new NodeWatcher(db),
     new Notifier(db),
     browser,
+    mempool,
   ).listen(0, '127.0.0.1')
 const http = serve(new Watcher(db))
 
@@ -80,6 +85,7 @@ test('signing in', async () => {
     authenticated: false,
     idleMinutes: 0,
     fiat: false,
+    mempool: [],
   })
   assert.equal((await call('POST', '/login', { password: 'x' })).status, 503)
 
@@ -508,6 +514,23 @@ test('each reply names the build of the app the server serves', async () => {
   }
 })
 
+test('a signed-in browser learns where the Mempool beside it is', async () => {
+  const app = serve(new Watcher(db), null, ['http://10.0.3.1:4080'])
+
+  await once(app, 'listening')
+
+  try {
+    const session = `http://127.0.0.1:${(app.address() as AddressInfo).port}/api/session`
+    const mempool = async (headers: Record<string, string>) =>
+      ((await (await fetch(session, { headers })).json()) as Session).mempool
+
+    assert.deepEqual(await mempool({ cookie }), ['http://10.0.3.1:4080'])
+    assert.deepEqual(await mempool({}), [])
+  } finally {
+    app.close()
+  }
+})
+
 test('the web files go out compressed', async () => {
   const browser = mkdtempSync(join(dir, 'browser-'))
 
@@ -529,6 +552,18 @@ test('the web files go out compressed', async () => {
   } finally {
     app.close()
   }
+})
+
+test('the Nostr sender’s nsec goes only to a signed-in browser', async () => {
+  const shown = await call('GET', '/notifications/nostr/key')
+
+  assert.equal(shown.status, 200)
+  assert.match(shown.body.nsec, /^nsec1/)
+  assert.equal(
+    (await call('GET', '/notifications/nostr/key', undefined, { cookie: '' }))
+      .status,
+    401,
+  )
 })
 
 test('five wrong passwords lock sign-in, sent at once or not', async () => {

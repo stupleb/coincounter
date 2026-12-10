@@ -365,6 +365,22 @@ export const ENGLISH = {
   'Show as a pie chart': 451,
   'Show as a bar': 452,
   'Split of the total: {parts}': 453,
+  'Small deposit': 460,
+  'Very small deposits are sometimes sent to link your coins together. Leave this one unspent, or spend it on its own.': 461,
+  'Open in your Mempool': 470,
+  'Nostr': 480,
+  'Your npub': 481,
+  'Messages arrive as encrypted NIP-17 direct messages, which most Nostr apps show.': 482,
+  'Relays': 483,
+  'One per line. CoinCounter also sends to the relays your npub lists for direct messages. A .onion relay goes through Tor.': 484,
+  "CoinCounter's npub": 485,
+  "CoinCounter's nsec": 490,
+  'Show its nsec': 491,
+  'Each message comes wrapped by a one-time key, so a restricted relay takes it only if it accepts events that tag your npub. This npub signs only the profile that names it CoinCounter.': 492,
+  'Enter your npub, such as npub1….': 486,
+  'Enter one to ten relays, such as wss://nos.lol.': 487,
+  'Enter each relay as a wss:// or ws:// address.': 488,
+  'A .onion relay needs Tor. On StartOS, install and start Tor, then save again.': 489,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

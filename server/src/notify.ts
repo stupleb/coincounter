@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import nodemailer from 'nodemailer'
 import { describe, NOTICE_OF } from '../../shared/activity.ts'
 import {
@@ -22,6 +23,14 @@ import FRENCH from '../../shared/i18n/fr.ts'
 import POLISH from '../../shared/i18n/pl.ts'
 import { activity, log } from './activity.ts'
 import type { Db } from './db.ts'
+import {
+  isOnion,
+  nameSender,
+  newKey,
+  nsecOf,
+  sendNostr,
+  senderOf,
+} from './nostr.ts'
 import { fail, Problem, reason } from './problem.ts'
 import { logs } from './logs.ts'
 
@@ -120,20 +129,31 @@ export class Notifier {
   // The mail server set where CoinCounter runs, used when email names none.
   readonly smtp: Smtp | null
   private readonly telegram: string
+  // Tor's SOCKS proxy, as host:port, for .onion relays.
+  private readonly socks: string | null
+  // Where to say whether a .onion relay is in use, for whatever runs CoinCounter.
+  private readonly tor: string | null
   private running: Promise<void> | null = null
   private readonly waits = new Map<Channel, { until: number; next: number }>()
 
   constructor(
     db: Db,
     smtp: Smtp | null = null,
-    telegram = 'https://api.telegram.org',
+    {
+      telegram = 'https://api.telegram.org',
+      socks = null,
+      tor = null,
+    }: { telegram?: string; socks?: string | null; tor?: string | null } = {},
   ) {
     this.db = db
     this.smtp = smtp
     this.telegram = telegram
+    this.socks = socks
+    this.tor = tor
   }
 
   start(every = EVERY) {
+    this.sayTor()
     setInterval(() => void this.deliver(), every)
   }
 
@@ -148,6 +168,9 @@ export class Notifier {
       email: page('email') as ChannelPage<'email'> | null,
       ntfy: page('ntfy') as ChannelPage<'ntfy'> | null,
       telegram: page('telegram') as ChannelPage<'telegram'> | null,
+      nostr: page('nostr') as ChannelPage<'nostr'> | null,
+      nostrSender: senderOf(this.nostrKey()),
+      tor: !!this.socks,
       smtp: this.smtp && { host: this.smtp.host, from: this.smtp.from },
     }
   }
@@ -165,6 +188,17 @@ export class Notifier {
       fail(400, 'Enter the token BotFather gave your bot.')
     }
 
+    if (
+      kind === 'nostr' &&
+      !this.socks &&
+      (config as ChannelConfigs['nostr']).relays.some(isOnion)
+    ) {
+      fail(
+        400,
+        'A .onion relay needs Tor. On StartOS, install and start Tor, then save again.',
+      )
+    }
+
     try {
       await this.send(
         kind,
@@ -175,6 +209,14 @@ export class Notifier {
       logs.warn(`notify: ${kind}: test message: ${reason(error)}`)
 
       throw error
+    }
+
+    if (kind === 'nostr') {
+      void nameSender(
+        config as ChannelConfigs['nostr'],
+        this.nostrKey(),
+        this.socks,
+      )
     }
 
     logs.info(`notify: ${kind}: test message sent, channel saved`)
@@ -196,6 +238,7 @@ export class Notifier {
       log(this.db, { kind: 'channel-saved', channel: kind })
     })()
     this.waits.delete(kind)
+    this.sayTor()
   }
 
   remove(kind: Channel) {
@@ -207,6 +250,44 @@ export class Notifier {
       }
     })()
     this.waits.delete(kind)
+    this.sayTor()
+  }
+
+  // The hex secret key Nostr messages come from, made the first time it's asked for.
+  private nostrKey() {
+    const kept = this.db
+      .prepare('SELECT nostr_key FROM settings')
+      .pluck()
+      .get() as string
+
+    if (kept) return kept
+
+    const key = newKey()
+
+    this.db.prepare('UPDATE settings SET nostr_key = ?').run(key)
+
+    return key
+  }
+
+  // The sender's nsec, for whoever wants to read its messages or list it on a relay.
+  nostrSecret() {
+    logs.info('notify: nostr: sender key shown')
+
+    return nsecOf(this.nostrKey())
+  }
+
+  private sayTor() {
+    if (!this.tor) return
+
+    const row = this.row('nostr')
+    const relays = row
+      ? (JSON.parse(row.config) as ChannelConfigs['nostr']).relays
+      : []
+
+    writeFileSync(
+      this.tor,
+      `${JSON.stringify({ onionRelays: relays.some(isOnion) })}\n`,
+    )
   }
 
   // Sends each channel the events it takes since the last it handled, oldest first; waits for a run already going.
@@ -328,6 +409,13 @@ export class Notifier {
         await this.email(config as ChannelConfigs['email'], text)
       } else if (kind === 'ntfy') {
         await ntfy(config as ChannelConfigs['ntfy'], text)
+      } else if (kind === 'nostr') {
+        await sendNostr(
+          config as ChannelConfigs['nostr'],
+          this.nostrKey(),
+          text,
+          this.socks,
+        )
       } else {
         await this.telegramMessage(config as ChannelConfigs['telegram'], text)
       }
@@ -406,7 +494,9 @@ async function ntfy(config: ChannelConfigs['ntfy'], text: string) {
 const secretOf = (kind: Channel, config: ChannelConfigs[Channel]) =>
   kind === 'email'
     ? ((config as ChannelConfigs['email']).smtp?.password ?? '')
-    : (config as ChannelConfigs['ntfy' | 'telegram']).token
+    : kind === 'nostr'
+      ? ''
+      : (config as ChannelConfigs['ntfy' | 'telegram']).token
 
 // Where a channel's secret is sent, and how: the ntfy server, or the mail server, its port and security, and the user.
 const destination = (kind: Channel, config: ChannelConfigs[Channel]) => {
@@ -446,5 +536,5 @@ function withSecret<C extends Channel>(
     ) as ChannelConfigs[C]
   }
 
-  return { ...config, token: value }
+  return kind === 'nostr' ? config : { ...config, token: value }
 }

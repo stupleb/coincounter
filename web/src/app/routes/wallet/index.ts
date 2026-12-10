@@ -14,6 +14,7 @@ import {
   TuiDataList,
   TuiDialogService,
   TuiDropdown,
+  TuiHint,
   TuiLink,
   TuiLoader,
   TuiNotification,
@@ -27,12 +28,13 @@ import {
 } from '@taiga-ui/kit'
 import { TuiBlockStatus, TuiCardLarge, TuiHeader } from '@taiga-ui/layout'
 import { filter, interval, switchMap } from 'rxjs'
-import type {
-  BalanceEntry,
-  Entry,
-  MoveEntry,
-  TxEntry,
-  Wallet,
+import {
+  SMALL_DEPOSIT,
+  type BalanceEntry,
+  type Entry,
+  type MoveEntry,
+  type TxEntry,
+  type Wallet,
 } from '../../../../../shared/api'
 import { Chart } from '../../components/chart'
 import { WALLET_DIALOG } from '../../components/wallet-dialog'
@@ -41,6 +43,8 @@ import { AmountPipe, MsatPipe } from '../../pipes/amount'
 import { FiatPipe, WhenPipe } from '../../pipes/fiat'
 import { Actions } from '../../services/actions'
 import { Api } from '../../services/api'
+import { Display } from '../../services/display'
+import { Session } from '../../services/session'
 import { escape } from '../../utils/html'
 import { TYPES } from '../../utils/wallet-types'
 import { SCRIPTS } from '../../utils/watch-scripts'
@@ -64,6 +68,7 @@ import { MOVE_DIALOG } from './move-dialog'
     TuiCell,
     TuiDataList,
     TuiDropdown,
+    TuiHint,
     TuiHeader,
     TuiLink,
     TuiLoader,
@@ -232,7 +237,22 @@ import { MOVE_DIALOG } from './move-dialog'
           <div tuiCell>
             <span appearance="secondary" [tuiAvatar]="icon(entry)"></span>
             <span tuiTitle>
-              {{ describe(entry) }}
+              <span>
+                {{ describe(entry) }}
+                @if (small(entry)) {
+                  <span
+                    tuiBadge
+                    appearance="warning"
+                    size="s"
+                    [tuiHint]="
+                      'Very small deposits are sometimes sent to link your coins together. Leave this one unspent, or spend it on its own.'
+                        | i18n
+                    "
+                  >
+                    {{ 'Small deposit' | i18n }}
+                  </span>
+                }
+              </span>
               <span tuiSubtitle>
                 <span>
                   <time [attr.datetime]="entry.day">{{ entry.day }}</time>
@@ -243,7 +263,19 @@ import { MOVE_DIALOG } from './move-dialog'
                   }
                   @if (entry.kind === 'tx') {
                     ·
-                    <code>{{ entry.txid.slice(0, 8) }}…</code>
+                    @if (session.mempool(); as mempool) {
+                      <a
+                        tuiLink
+                        target="_blank"
+                        rel="noreferrer"
+                        [href]="mempool + '/tx/' + entry.txid"
+                        [title]="'Open in your Mempool' | i18n"
+                      >
+                        <code>{{ entry.txid.slice(0, 8) }}…</code>
+                      </a>
+                    } @else {
+                      <code>{{ entry.txid.slice(0, 8) }}…</code>
+                    }
                     @if (entry.label) {
                       · {{ entry.label }}
                     }
@@ -382,8 +414,10 @@ export default class WalletView {
   private readonly actions = inject(Actions)
   private readonly dialogs = inject(TuiDialogService)
   private readonly router = inject(Router)
+  private readonly display = inject(Display)
 
   protected readonly i18n = inject(I18n)
+  protected readonly session = inject(Session)
   protected readonly types = TYPES
   protected readonly scripts = SCRIPTS
   protected readonly syncing = signal(false)
@@ -412,6 +446,15 @@ export default class WalletView {
       : entry.kind === 'node'
         ? entry.day
         : entry.kind + entry.id
+  }
+
+  protected small(entry: Entry) {
+    return (
+      entry.kind === 'tx' &&
+      entry.change > 0 &&
+      entry.change < SMALL_DEPOSIT &&
+      !this.display.hidden()
+    )
   }
 
   protected icon(entry: Entry) {

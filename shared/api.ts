@@ -37,10 +37,12 @@ export const SEPARATORS = {
   { decimalSeparator: string; thousandSeparator: string }
 >
 // Where notifications can go, and which events each one can be sent.
-export const CHANNELS = ['email', 'ntfy', 'telegram'] as const
+export const CHANNELS = ['email', 'ntfy', 'telegram', 'nostr'] as const
 export const NOTICES = ['chain', 'node', 'sync', 'weekly', 'monthly'] as const
 export const SMTP_SECURITY = ['tls', 'starttls', 'none'] as const
 export const GAP_LIMIT = 20
+// A watch-only receipt below this many sats may be dust sent to link the wallet's coins.
+export const SMALL_DEPOSIT = 1_000
 
 export const MAX_SATS = 2_100_000_000_000_000
 export const NAME_LENGTH = 100
@@ -61,6 +63,8 @@ export interface Session {
   // Minutes without activity before a signed-in browser signs out; 0 for never.
   readonly idleMinutes: number
   readonly fiat: boolean
+  // The addresses of the user's own Mempool, when CoinCounter runs beside one.
+  readonly mempool: readonly string[]
 }
 
 export interface WalletFields {
@@ -402,6 +406,7 @@ export interface ChannelConfigs {
     readonly token: string
   }
   readonly telegram: { readonly token: string; readonly chat: string }
+  readonly nostr: { readonly to: string; readonly relays: readonly string[] }
 }
 
 export interface ChannelFields<C extends Channel = Channel> {
@@ -423,6 +428,11 @@ export interface NotificationsPage {
   readonly email: ChannelPage<'email'> | null
   readonly ntfy: ChannelPage<'ntfy'> | null
   readonly telegram: ChannelPage<'telegram'> | null
+  readonly nostr: ChannelPage<'nostr'> | null
+  // The npub Nostr messages come from.
+  readonly nostrSender: string
+  // Whether a .onion relay can be reached, through Tor.
+  readonly tor: boolean
   // The mail server set where CoinCounter runs, if any.
   readonly smtp: { readonly host: string; readonly from: string } | null
 }

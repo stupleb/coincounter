@@ -1,4 +1,4 @@
-import { DOCUMENT, inject, Injectable, signal } from '@angular/core'
+import { computed, DOCUMENT, inject, Injectable, signal } from '@angular/core'
 import { Router } from '@angular/router'
 import { WA_LOCAL_STORAGE } from '@ng-web-apis/common'
 import { fromEvent, interval, merge, throttleTime } from 'rxjs'
@@ -22,6 +22,20 @@ export class Session {
     authenticated: false,
     idleMinutes: 0,
     fiat: false,
+    mempool: [],
+  })
+  // The user's own Mempool, at the address most like the one this page was opened at.
+  readonly mempool = computed(() => {
+    const { hostname, protocol } = this.document.location
+    const urls = this.state().mempool.map(url => new URL(url))
+    const onion = (url: URL) =>
+      url.hostname.endsWith('.onion') === hostname.endsWith('.onion')
+    const found =
+      urls.find(url => url.hostname === hostname) ??
+      urls.find(url => onion(url) && url.protocol === protocol) ??
+      urls.find(onion)
+
+    return found?.href.replace(/\/$/, '') ?? null
   })
   // The idle minutes that signed this browser out, until the next sign-in.
   readonly idledOut = signal(0)
