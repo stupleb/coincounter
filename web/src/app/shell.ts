@@ -68,6 +68,7 @@ import { Session } from './services/session'
             <div>
               <button
                 tuiButton
+                appearance="primary"
                 size="s"
                 type="button"
                 (click)="location.reload()"
