@@ -10,6 +10,7 @@ import { PriceHistory } from './history.ts'
 import { NodeWatcher } from './lnd.ts'
 import { Notifier } from './notify.ts'
 import { PriceFeed } from './prices.ts'
+import { Summaries } from './summary.ts'
 
 const env = process.env
 const port = Number(env['PORT'] ?? 4311)
@@ -89,6 +90,7 @@ history.start()
 watcher.start()
 nodes.start()
 notifier.start()
+new Summaries(db, () => void notifier.deliver()).start()
 server(
   db,
   new Password(dataPath('password')),

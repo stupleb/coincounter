@@ -49,12 +49,16 @@ const group = (digits: number, separator: string) =>
   String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, separator)
 
 // Bitcoin to 8 places, as the app shows it in that language.
-const btc = (language: Language) => (sats: number) => {
-  const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
-  const fraction = sats % 1e8
+const btc =
+  (language: Language) =>
+  (sats: number, signed = false) => {
+    const [thousands, decimal] = language === 'es' ? ['.', ','] : [',', '.']
+    const size = Math.abs(sats)
+    const fraction = size % 1e8
+    const sign = sats < 0 ? '−' : signed && sats > 0 ? '+' : ''
 
-  return `${group((sats - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
-}
+    return `${sign}${group((size - fraction) / 1e8, thousands)}${decimal}${String(fraction).padStart(8, '0')} BTC`
+  }
 
 const isKey = (text: string): text is I18nKey => text in ENGLISH
 
@@ -64,8 +68,16 @@ export function message(
   language: Language,
 ) {
   const t = say(language)
-  const text = describe(detail, t, btc(language), ({ error, params }) =>
-    t(isKey(error) ? error : 'Something went wrong.', params),
+  const text = describe(
+    detail,
+    t,
+    btc(language),
+    (amount, currency) =>
+      new Intl.NumberFormat(language, { style: 'currency', currency }).format(
+        amount,
+      ),
+    ({ error, params }) =>
+      t(isKey(error) ? error : 'Something went wrong.', params),
   )
 
   return 'txid' in detail

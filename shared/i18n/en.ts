@@ -339,6 +339,12 @@ export const ENGLISH = {
   'Legacy multisig (3…)': 347,
   'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. For a multisig wallet, its descriptor names every key, so paste that rather than one key. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.': 348,
   'By wallet type': 360,
+  'Week to {day}: {amount} in all, {change} over the week.': 370,
+  'Month to {day}: {amount} in all, {change} over the month.': 371,
+  'Worth {value}.': 372,
+  'Not syncing: {wallets}.': 373,
+  'A summary each Monday': 374,
+  'A summary on the 1st of each month': 375,
 } as const
 
 export type I18nKey = keyof typeof ENGLISH

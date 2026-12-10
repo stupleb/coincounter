@@ -1,4 +1,10 @@
-import type { ActivityDetail, Channel, ErrorResponse, Notice } from './api.ts'
+import type {
+  ActivityDetail,
+  Channel,
+  Currency,
+  ErrorResponse,
+  Notice,
+} from './api.ts'
 import type { I18nKey } from './i18n/en.ts'
 
 type Say = (
@@ -18,6 +24,8 @@ export const NOTICE_OF: Partial<Record<ActivityDetail['kind'], Notice>> = {
   'lightning-sent': 'node',
   'sync-failed': 'sync',
   'sync-restored': 'sync',
+  'week-summary': 'weekly',
+  'month-summary': 'monthly',
 }
 
 // What a transaction says once confirmed, and before.
@@ -48,7 +56,8 @@ const TX = {
 export function describe(
   activity: ActivityDetail & { readonly wallet: string | null },
   say: Say,
-  amount: (sats: number) => string,
+  amount: (sats: number, signed?: boolean) => string,
+  money: (amount: number, currency: Currency) => string,
   explain: (problem: ErrorResponse) => string,
 ): string {
   const wallet = activity.wallet ?? ''
@@ -80,6 +89,30 @@ export function describe(
         wallet,
         amount: amount(activity.sats),
       })
+    case 'week-summary':
+    case 'month-summary':
+      return [
+        say(
+          activity.kind === 'week-summary'
+            ? 'Week to {day}: {amount} in all, {change} over the week.'
+            : 'Month to {day}: {amount} in all, {change} over the month.',
+          {
+            day: activity.to,
+            amount: amount(activity.sats),
+            change: amount(activity.change, true),
+          },
+        ),
+        activity.value &&
+          say('Worth {value}.', {
+            value: money(activity.value.amount, activity.value.currency),
+          }),
+        activity.unsynced.length &&
+          say('Not syncing: {wallets}.', {
+            wallets: activity.unsynced.join(', '),
+          }),
+      ]
+        .filter(Boolean)
+        .join(' ')
     case 'sync-failed':
       return say('{wallet} has not synced for 10 minutes: {problem}', {
         wallet,

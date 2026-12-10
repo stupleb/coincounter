@@ -26,6 +26,8 @@ const ICONS: Partial<Record<Activity['kind'], string>> = {
   'lightning-sent': '@tui.zap',
   'sync-failed': '@tui.triangle-alert',
   'sync-restored': '@tui.refresh-cw',
+  'week-summary': '@tui.calendar',
+  'month-summary': '@tui.calendar',
   'wallet-archived': '@tui.archive',
   'wallet-unarchived': '@tui.archive-restore',
   imported: '@tui.file-up',

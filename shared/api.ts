@@ -27,7 +27,7 @@ export const MULTISIG_SCRIPTS = [
 export const LANGUAGES = ['en', 'es'] as const
 // Where notifications can go, and which events each one can be sent.
 export const CHANNELS = ['email', 'ntfy', 'telegram'] as const
-export const NOTICES = ['chain', 'node', 'sync'] as const
+export const NOTICES = ['chain', 'node', 'sync', 'weekly', 'monthly'] as const
 export const SMTP_SECURITY = ['tls', 'starttls', 'none'] as const
 export const GAP_LIMIT = 20
 
@@ -297,6 +297,19 @@ export type ActivityDetail =
   | {
       readonly kind: 'lightning-received' | 'lightning-sent'
       readonly sats: number
+    }
+  | {
+      // The total at the end of the period, and its change over it.
+      readonly kind: 'week-summary' | 'month-summary'
+      readonly from: string
+      readonly to: string
+      readonly sats: number
+      readonly change: number
+      readonly value: {
+        readonly currency: Currency
+        readonly amount: number
+      } | null
+      readonly unsynced: readonly string[]
     }
   | { readonly kind: 'sync-failed'; readonly problem: ErrorResponse }
   | {
