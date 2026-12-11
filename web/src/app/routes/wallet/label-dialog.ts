@@ -20,6 +20,7 @@ import { injectContext, PolymorpheusComponent } from '@taiga-ui/polymorpheus'
 import { NOTE_LENGTH, type TxEntry } from '../../../../../shared/api'
 import { I18n, i18nPipe } from '../../i18n/i18n'
 import { Api } from '../../services/api'
+import { Display } from '../../services/display'
 
 @Component({
   imports: [
@@ -41,7 +42,7 @@ import { Api } from '../../services/api'
         <h2 tuiTitle [id]="context.id">
           {{ 'Label' | i18n }}
           <span tuiSubtitle>
-            <code>{{ context.data.txid }}</code>
+            <code>{{ display.mask(context.data.txid) }}</code>
           </span>
         </h2>
       </header>
@@ -79,6 +80,7 @@ export class LabelDialog {
   protected readonly context =
     injectContext<TuiDialogContext<boolean, TxEntry>>()
   protected readonly mobile = inject(WA_IS_MOBILE)
+  protected readonly display = inject(Display)
   protected readonly saving = signal(false)
   protected readonly error = signal('')
   protected readonly form = inject(NonNullableFormBuilder).group({

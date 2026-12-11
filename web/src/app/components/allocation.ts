@@ -5,7 +5,7 @@ import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout'
 import type { Wallet, WalletType } from '../../../../shared/api'
 import { I18n, i18nPipe } from '../i18n/i18n'
 import { AmountPipe } from '../pipes/amount'
-import { Display } from '../services/display'
+import { Display, MASK } from '../services/display'
 import { TYPES } from '../utils/wallet-types'
 
 // How the total splits between wallet types, largest first.
@@ -103,7 +103,7 @@ export class Allocation {
     const share = sats / this.total()
 
     return this.display.hidden()
-      ? '••••••'
+      ? MASK
       : share < 0.001
         ? `< ${percent.format(0.001)}`
         : percent.format(share)

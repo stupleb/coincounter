@@ -50,7 +50,10 @@ import { Session } from './services/session'
         [iconStart]="display.hidden() ? '@tui.eye-off' : '@tui.eye'"
         (click)="display.hidden.set(!display.hidden())"
       >
-        {{ (display.hidden() ? 'Show amounts' : 'Hide amounts') | i18n }}
+        {{
+          (display.hidden() ? 'Show private details' : 'Hide private details')
+            | i18n
+        }}
       </button>
       <button
         tuiIconButton

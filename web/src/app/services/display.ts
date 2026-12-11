@@ -15,7 +15,9 @@ const CURRENCY = 'coincounter.currency'
 const SPLIT = 'coincounter.split'
 const SORTS: readonly Sort[] = ['name', 'sats', 'updated']
 
-// How this browser shows amounts and orders wallets.
+export const MASK = '••••••'
+
+// How this browser shows amounts and private details, and orders wallets.
 @Injectable({ providedIn: 'root' })
 export class Display {
   private readonly storage = inject(WA_LOCAL_STORAGE)
@@ -35,6 +37,10 @@ export class Display {
   readonly split = signal<Split>(
     this.storage?.getItem(SPLIT) === 'pie' ? 'pie' : 'bar',
   )
+
+  mask(text: string) {
+    return this.hidden() ? MASK : text
+  }
 
   constructor() {
     effect(() => {

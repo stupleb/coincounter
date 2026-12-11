@@ -2,7 +2,7 @@ import { inject, Pipe, type PipeTransform } from '@angular/core'
 import { TuiDay } from '@taiga-ui/cdk'
 import type { Currency, Price } from '../../../../shared/api'
 import { I18n } from '../i18n/i18n'
-import { Display } from '../services/display'
+import { Display, MASK } from '../services/display'
 
 // Lines break between currencies, never before a separator.
 const SEPARATOR = '\u00a0· '
@@ -29,7 +29,7 @@ export class FiatPipe implements PipeTransform {
 
   transform(sats: number, prices: Quote | readonly Quote[]): string {
     return this.display.hidden()
-      ? '••••••'
+      ? MASK
       : [prices]
           .flat()
           .map(price =>
