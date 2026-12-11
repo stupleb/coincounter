@@ -1,8 +1,6 @@
 import { inject, Pipe, type PipeTransform } from '@angular/core'
 import { TUI_NUMBER_FORMAT } from '@taiga-ui/core'
-import { Display } from '../services/display'
-
-const HIDDEN = '••••••'
+import { Display, MASK } from '../services/display'
 
 const group = (digits: number, separator: string) =>
   String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, separator)
@@ -14,7 +12,7 @@ export class AmountPipe implements PipeTransform {
   private readonly format = inject(TUI_NUMBER_FORMAT)
 
   transform(sats: number, signed = false): string {
-    if (this.display.hidden()) return HIDDEN
+    if (this.display.hidden()) return MASK
 
     const { decimalSeparator, thousandSeparator } = this.format()
     const size = Math.abs(sats)
@@ -34,7 +32,7 @@ export class MsatPipe implements PipeTransform {
   private readonly format = inject(TUI_NUMBER_FORMAT)
 
   transform(msat: number): string {
-    if (this.display.hidden()) return HIDDEN
+    if (this.display.hidden()) return MASK
 
     const { decimalSeparator, thousandSeparator } = this.format()
     const [whole, places, unit] =

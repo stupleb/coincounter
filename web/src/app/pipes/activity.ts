@@ -2,7 +2,7 @@ import { inject, Pipe, type PipeTransform } from '@angular/core'
 import { describe } from '../../../../shared/activity'
 import type { Activity } from '../../../../shared/api'
 import { I18n } from '../i18n/i18n'
-import { Display } from '../services/display'
+import { Display, MASK } from '../services/display'
 import { AmountPipe } from './amount'
 import { MoneyPipe } from './fiat'
 
@@ -20,9 +20,7 @@ export class ActivityPipe implements PipeTransform {
       (key, params) => this.i18n.t(key, params),
       (sats, signed) => this.amount.transform(sats, signed),
       (amount, currency) =>
-        this.display.hidden()
-          ? '••••••'
-          : this.money.transform(amount, currency),
+        this.display.hidden() ? MASK : this.money.transform(amount, currency),
       problem => this.i18n.say(problem),
     )
   }

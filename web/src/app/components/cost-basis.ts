@@ -5,9 +5,7 @@ import type { Series } from '../../../../shared/api'
 import { costBasis } from '../../../../shared/cost'
 import { after } from '../../../../shared/days'
 import { I18n, i18nPipe } from '../i18n/i18n'
-import { Display } from '../services/display'
-
-const HIDDEN = '••••••'
+import { Display, MASK } from '../services/display'
 
 // The total's average-cost basis and gains, in the chart's currency or the first tracked one.
 @Component({
@@ -113,7 +111,7 @@ export class CostBasisCard {
 
   protected money(amount: number, signed = false) {
     return this.display.hidden()
-      ? HIDDEN
+      ? MASK
       : new Intl.NumberFormat(this.i18n.language(), {
           style: 'currency',
           currency: this.currency(),
@@ -123,7 +121,7 @@ export class CostBasisCard {
 
   protected percent(share: number) {
     return this.display.hidden()
-      ? HIDDEN
+      ? MASK
       : new Intl.NumberFormat(this.i18n.language(), {
           style: 'percent',
           maximumFractionDigits: 1,

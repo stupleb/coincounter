@@ -171,7 +171,7 @@ import { MOVE_DIALOG } from './move-dialog'
         </p>
       }
       @if (wallet.notes) {
-        <p>{{ wallet.notes }}</p>
+        <p>{{ display.mask(wallet.notes) }}</p>
       }
       @if (wallet.watch; as watch) {
         <p class="watch">
@@ -179,7 +179,10 @@ import { MOVE_DIALOG } from './move-dialog'
           @if (watch.multisig; as multisig) {
             {{ '{threshold} of {keys}' | i18n: multisig }} ·
           }
-          {{ 'First address: {address}' | i18n: { address: watch.first } }}
+          {{
+            'First address: {address}'
+              | i18n: { address: display.mask(watch.first) }
+          }}
         </p>
       }
       @if (wallet.watch ?? wallet.node; as watch) {
@@ -263,7 +266,7 @@ import { MOVE_DIALOG } from './move-dialog'
                   }
                   @if (entry.kind === 'tx') {
                     ·
-                    @if (session.mempool(); as mempool) {
+                    @if (!display.hidden() && session.mempool(); as mempool) {
                       <a
                         tuiLink
                         target="_blank"
@@ -274,10 +277,12 @@ import { MOVE_DIALOG } from './move-dialog'
                         <code>{{ entry.txid.slice(0, 8) }}…</code>
                       </a>
                     } @else {
-                      <code>{{ entry.txid.slice(0, 8) }}…</code>
+                      <code>
+                        {{ display.mask(entry.txid.slice(0, 8) + '…') }}
+                      </code>
                     }
                     @if (entry.label) {
-                      · {{ entry.label }}
+                      · {{ display.mask(entry.label) }}
                     }
                   } @else if (entry.kind === 'node') {
                     ·
@@ -292,7 +297,7 @@ import { MOVE_DIALOG } from './move-dialog'
                             }
                     }}
                   } @else if (entry.note) {
-                    · {{ entry.note }}
+                    · {{ display.mask(entry.note) }}
                   }
                 </span>
               </span>
@@ -414,7 +419,7 @@ export default class WalletView {
   private readonly actions = inject(Actions)
   private readonly dialogs = inject(TuiDialogService)
   private readonly router = inject(Router)
-  private readonly display = inject(Display)
+  protected readonly display = inject(Display)
 
   protected readonly i18n = inject(I18n)
   protected readonly session = inject(Session)
