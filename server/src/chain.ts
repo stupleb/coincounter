@@ -31,7 +31,7 @@ const READ = {
   disableScriptCheck: true,
 }
 
-// Every transaction touching the wallet, scanning each chain until `gap` addresses in a row are unused; a history is fetched only when its status changed.
+// Every transaction touching the wallet: its one address, or each chain scanned until `gap` addresses in a row are unused; a history is fetched only when its status changed.
 export async function scan(
   client: Pick<Electrum, 'request'>,
   watch: Watch,
@@ -64,7 +64,15 @@ export async function scan(
   const mine = new Set<string>()
   const heights = new Map<string, number>()
 
-  for (const chain of [0, 1] as const) {
+  if (watch.address) {
+    mine.add(hex.encode(watch.address.script))
+
+    for (const { tx_hash, height } of await historyOf(watch.address.script)) {
+      heights.set(tx_hash, Math.max(height, 0))
+    }
+  }
+
+  for (const chain of watch.address ? [] : ([0, 1] as const)) {
     let index = 0
     let unused = 0
 
@@ -302,7 +310,10 @@ export class Watcher {
     const watch = readWatch(wallet.watch, 'wpkh')
 
     if (watch.test === mainnet) {
-      fail(400, 'That key is for a different network than the Electrum server.')
+      fail(
+        400,
+        'That key or address is for a different network than the Electrum server.',
+      )
     }
 
     const known = new Map(

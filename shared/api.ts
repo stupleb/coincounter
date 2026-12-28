@@ -51,6 +51,8 @@ export const NOTE_LENGTH = 2000
 export type WalletType = (typeof WALLET_TYPES)[number]
 export type WatchScript = (typeof WATCH_SCRIPTS)[number]
 export type MultisigScript = (typeof MULTISIG_SCRIPTS)[number]
+// What a watch-only wallet watches: a single-key script, a multisig one, or one address.
+export type WatchKind = WatchScript | MultisigScript | 'addr'
 export type Currency = (typeof CURRENCIES)[number]
 export type Language = (typeof LANGUAGES)[number]
 export type Channel = (typeof CHANNELS)[number]
@@ -102,7 +104,7 @@ export interface WatchFields {
 }
 
 export interface WatchInfo {
-  readonly script: WatchScript | MultisigScript
+  readonly script: WatchKind
   // How many of the keys sign, and how many there are.
   readonly multisig: {
     readonly threshold: number
@@ -123,7 +125,7 @@ export interface LabelsImport {
 }
 
 export interface WatchPreview {
-  readonly script: WatchScript | MultisigScript
+  readonly script: WatchKind
   // Whether the key leaves the address type to be chosen.
   readonly asked: boolean
   readonly first: string

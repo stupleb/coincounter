@@ -105,7 +105,7 @@ import { SCRIPTS } from '../utils/watch-scripts'
         @if (type() !== 'lightning') {
           <label tuiLabel>
             <input type="checkbox" tuiSwitch formControlName="watched" />
-            {{ 'Watch-only, from a descriptor or public key' | i18n }}
+            {{ 'Watch-only, from a descriptor, public key or address' | i18n }}
           </label>
         } @else if (lnd.error()) {
           <tui-error [error]="i18n.explain(lnd.error())" />
@@ -145,21 +145,26 @@ import { SCRIPTS } from '../utils/watch-scripts'
       }
       @if (watched()) {
         <tui-textfield>
-          <label tuiLabel>{{ 'Descriptor or public key' | i18n }}</label>
+          <label tuiLabel>
+            {{ 'Descriptor, public key or address' | i18n }}
+          </label>
           <textarea
             tuiTextarea
             formControlName="key"
             [placeholder]="
               wallet?.watch
-                ? ('Leave empty to keep the current key.' | i18n)
-                : 'wpkh(…), tr(…), wsh(sortedmulti(…)), xpub…, zpub…'
+                ? ((wallet.watch.script === 'addr'
+                    ? 'Leave empty to keep the current address.'
+                    : 'Leave empty to keep the current key.'
+                  ) | i18n)
+                : 'wpkh(…), tr(…), wsh(sortedmulti(…)), xpub…, zpub…, bc1…'
             "
           ></textarea>
           <tui-icon [tuiTooltip]="keyHelp" />
         </tui-textfield>
         <ng-template #keyHelp>
           {{
-            'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. For a multisig wallet, its descriptor names every key, so paste that rather than one key. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet.'
+            'The output descriptor from your wallet app, usually in its account or export settings. If it shows two, one for receiving and one for change, paste both or either. For a multisig wallet, its descriptor names every key, so paste that rather than one key. An extended public key such as an xpub, ypub or zpub works too, but an xpub leaves the address type for you to choose. With it, CoinCounter finds the addresses and balance of the wallet but cannot spend from it. Keep it private: it reveals every address of the wallet. To follow just one address, paste the address itself.'
               | i18n
           }}
         </ng-template>
@@ -167,12 +172,23 @@ import { SCRIPTS } from '../utils/watch-scripts'
           <tui-error [error]="i18n.explain(preview.error())" />
         } @else if (preview.value(); as preview) {
           <p class="first">
-            {{ 'First address: {address}' | i18n: { address: preview.first } }}
-            <br />
-            {{
-              'Check that your wallet app shows the same first receive address.'
-                | i18n
-            }}
+            @if (preview.script === 'addr') {
+              {{ 'Address: {address}' | i18n: { address: preview.first } }}
+              <br />
+              {{
+                'CoinCounter watches this one address. Change your wallet sends to its other addresses counts as leaving it.'
+                  | i18n
+              }}
+            } @else {
+              {{
+                'First address: {address}' | i18n: { address: preview.first }
+              }}
+              <br />
+              {{
+                'Check that your wallet app shows the same first receive address.'
+                  | i18n
+              }}
+            }
           </p>
         }
         @if (preview.hasValue() && preview.value().asked) {
@@ -186,17 +202,24 @@ import { SCRIPTS } from '../utils/watch-scripts'
             <tui-data-list-wrapper *tuiDropdown [items]="scripts" />
           </tui-textfield>
         }
-        <tui-textfield [tuiNumberFormat]="{ precision: 0 }">
-          <label tuiLabel>{{ 'Gap limit' | i18n }}</label>
-          <input tuiInputNumber formControlName="gap" [min]="1" [max]="1000" />
-          <tui-icon [tuiTooltip]="gapHelp" />
-        </tui-textfield>
-        <ng-template #gapHelp>
-          {{
-            'How many unused addresses in a row CoinCounter checks before it stops looking. 20 suits most wallets; raise it if payments are missing, such as after handing out many addresses that were never paid.'
-              | i18n
-          }}
-        </ng-template>
+        @if (!singleAddress()) {
+          <tui-textfield [tuiNumberFormat]="{ precision: 0 }">
+            <label tuiLabel>{{ 'Gap limit' | i18n }}</label>
+            <input
+              tuiInputNumber
+              formControlName="gap"
+              [min]="1"
+              [max]="1000"
+            />
+            <tui-icon [tuiTooltip]="gapHelp" />
+          </tui-textfield>
+          <ng-template #gapHelp>
+            {{
+              'How many unused addresses in a row CoinCounter checks before it stops looking. 20 suits most wallets; raise it if payments are missing, such as after handing out many addresses that were never paid.'
+                | i18n
+            }}
+          </ng-template>
+        }
       } @else if (!wallet && !node()) {
         <fieldset>
           <tui-textfield>
@@ -347,16 +370,20 @@ export class WalletDialog {
   private readonly typed = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   })
+  private readonly key = computed(() => this.typed().key?.trim() ?? '')
+  private readonly chosen = computed(() => this.typed().script ?? 'wpkh')
   protected readonly preview = resource({
-    params: () => {
-      const key = this.typed().key?.trim()
-
-      return this.watched() && key
-        ? { key, script: this.typed().script ?? 'wpkh' }
-        : undefined
-    },
+    params: () =>
+      this.watched() && this.key()
+        ? { key: this.key(), script: this.chosen() }
+        : undefined,
     loader: ({ params }) => this.api.previewWatch(params.key, params.script),
   })
+  protected readonly singleAddress = computed(() =>
+    this.preview.hasValue()
+      ? this.preview.value().script === 'addr'
+      : this.wallet?.watch?.script === 'addr' && !this.key(),
+  )
   private readonly converting = computed(
     () => !!this.wallet && !this.wallet.watch && this.watched(),
   )
@@ -365,6 +392,8 @@ export class WalletDialog {
   )
 
   protected async save() {
+    if (this.singleAddress()) this.form.controls.gap.reset()
+
     tuiMarkControlAsTouchedAndValidate(this.form)
 
     if (this.form.invalid) return
@@ -374,7 +403,7 @@ export class WalletDialog {
     const watch = watched ? { key: key.trim(), script, gap } : null
 
     if (watch && !watch.key && !this.wallet?.watch) {
-      this.error.set(this.i18n.t('Enter a descriptor or public key.'))
+      this.error.set(this.i18n.t('Enter a descriptor, public key or address.'))
 
       return
     }

@@ -75,17 +75,71 @@ test('private keys, typos and other descriptors are refused', () => {
     refusal(
       'xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet9',
     ),
-    'That key is mistyped or incomplete.',
+    'That key or address is mistyped or incomplete.',
   )
   assert.equal(
     refusal('tr(xpubA/<0;1>/*,{pk(xpubB/<0;1>/*)})'),
-    'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.',
+    'CoinCounter can watch an xpub, ypub or zpub, a single-key or multisig descriptor, or an address.',
   )
   assert.equal(
     refusal(
       'xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8',
     ),
     null,
+  )
+})
+
+test('a single address is watched as itself, on every chain and index', () => {
+  const zpub = readWatch(
+    'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs',
+    'wpkh',
+  )
+  const first = output(zpub, 0, 0)
+  const watch = readWatch(first.address, 'tr')
+
+  assert.equal(watch.descriptor, `addr(${first.address})`)
+  assert.equal(watch.script, 'addr')
+  assert.equal(watch.asked, false)
+  assert.equal(watch.test, false)
+  assert.deepEqual(output(watch, 1, 7), first)
+  assert.equal(
+    readWatch(first.address.toUpperCase(), 'wpkh').descriptor,
+    watch.descriptor,
+  )
+  assert.equal(
+    readWatch(
+      `addr(${first.address})#${checksum(`addr(${first.address})`)}`,
+      'wpkh',
+    ).descriptor,
+    watch.descriptor,
+  )
+})
+
+test('addresses of every type and network are read, and a wrong one refused', () => {
+  for (const [address, test] of [
+    ['1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', false],
+    ['3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy', false],
+    ['bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297', false],
+    ['tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx', true],
+    ['bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080', true],
+  ] as const) {
+    const watch = readWatch(address, 'wpkh')
+
+    assert.equal(output(watch, 0, 0).address, address)
+    assert.equal(watch.test, test)
+  }
+
+  assert.equal(
+    refusal('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdx'),
+    'That key or address is mistyped or incomplete.',
+  )
+  assert.equal(
+    refusal('addr(1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3)'),
+    'That key or address is mistyped or incomplete.',
+  )
+  assert.equal(
+    refusal('addr(1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2)#aaaaaaaa'),
+    'The checksum of that descriptor does not match. Copy it again from your wallet app.',
   )
 })
 
@@ -264,7 +318,7 @@ test('a multisig descriptor it cannot watch is refused with the reason', () => {
   )
   assert.equal(
     refusal(`wsh(sortedmulti(2,${cosigner(0, '0')},${cosigner(1, '1')}))`),
-    'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.',
+    'CoinCounter can watch an xpub, ypub or zpub, a single-key or multisig descriptor, or an address.',
   )
   assert.equal(
     refusal(
@@ -274,6 +328,6 @@ test('a multisig descriptor it cannot watch is refused with the reason', () => {
   )
   assert.equal(
     refusal(`sh(sortedmulti(2,${keys('0')})))`),
-    'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.',
+    'CoinCounter can watch an xpub, ypub or zpub, a single-key or multisig descriptor, or an address.',
   )
 })
