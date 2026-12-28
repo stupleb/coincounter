@@ -101,6 +101,58 @@ test('a receive, then a spend with change, seen from the wallet', async () => {
   )
 })
 
+test('a single address scans only itself, so change sent elsewhere leaves it', async () => {
+  const receive = output(WATCH, 0, 0).script
+  const change = output(WATCH, 1, 0).script
+  const funding = transaction([['11'.repeat(32), 0]], [[SOMEONE, 101_000_000]])
+  const incoming = transaction([[funding.id, 0]], [[receive, 100_000_000]])
+  const spend = transaction(
+    [[incoming.id, 0]],
+    [
+      [SOMEONE, 30_000_000],
+      [change, 69_000_000],
+    ],
+  )
+  const raw = new Map(
+    [funding, incoming, spend].map(tx => [tx.id, hex.encode(tx.toBytes())]),
+  )
+  const history = [
+    { tx_hash: incoming.id, height: 101 },
+    { tx_hash: spend.id, height: 102 },
+  ]
+  const asked: unknown[] = []
+  const client = {
+    request: async <T>(method: string, [param]: readonly unknown[] = []) => {
+      if (method === 'blockchain.scripthash.subscribe') asked.push(param)
+
+      return (
+        method === 'blockchain.scripthash.subscribe'
+          ? status(history)
+          : method === 'blockchain.scripthash.get_history'
+            ? history
+            : method === 'blockchain.transaction.get'
+              ? raw.get(String(param))
+              : HEADER
+      ) as T
+    },
+  }
+  const txs = await scan(
+    client,
+    readWatch(output(WATCH, 0, 0).address, 'wpkh'),
+    5,
+    new Map(),
+  )
+
+  assert.deepEqual(asked, [scripthash(receive)])
+  assert.deepEqual(
+    txs.map(({ txid, change }) => [txid, change]).toSorted(),
+    [
+      [incoming.id, 100_000_000],
+      [spend.id, -100_000_000],
+    ].toSorted(),
+  )
+})
+
 test('a second scan asks again only for statuses, while nothing changed', async () => {
   const receive = output(WATCH, 0, 0).script
   const funding = transaction([['33'.repeat(32), 0]], [[SOMEONE, 70_000]])

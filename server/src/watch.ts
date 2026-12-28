@@ -2,7 +2,9 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { HDKey } from '@scure/bip32'
 import { createBase58check, hex } from '@scure/base'
 import {
+  Address,
   NETWORK,
+  OutScript,
   p2ms,
   p2pkh,
   p2sh,
@@ -11,7 +13,11 @@ import {
   p2wsh,
   TEST_NETWORK,
 } from '@scure/btc-signer'
-import type { MultisigScript, WatchScript } from '../../shared/api.ts'
+import type {
+  MultisigScript,
+  WatchKind,
+  WatchScript,
+} from '../../shared/api.ts'
 import { fail } from './problem.ts'
 
 interface Version {
@@ -224,10 +230,52 @@ function descriptor(text: string) {
 
 const base58check = createBase58check(sha256)
 
+const NETWORKS = [
+  { network: NETWORK, test: false },
+  { network: TEST_NETWORK, test: true },
+  { network: { ...TEST_NETWORK, bech32: 'bcrt' }, test: true },
+] as const
+
+const ADDR = /^addr\(([^()]+)\)(?:#(\w{8}))?$/i
+
+// One address, bare or as an addr() descriptor, on any network; null for anything else.
+function address(text: string) {
+  const [, inner = text, sum] = ADDR.exec(text) ?? []
+
+  if (sum && checksum(text.slice(0, text.lastIndexOf('#'))) !== sum) {
+    fail(
+      400,
+      'The checksum of that descriptor does not match. Copy it again from your wallet app.',
+    )
+  }
+
+  const plain = /^(BC|TB|BCRT)1[0-9A-Z]+$/.test(inner)
+    ? inner.toLowerCase()
+    : inner
+
+  for (const { network, test } of NETWORKS) {
+    try {
+      return {
+        address: plain,
+        script: OutScript.encode(Address(network).decode(plain)),
+        test,
+      }
+    } catch {
+      continue
+    }
+  }
+
+  if (inner !== text) {
+    fail(400, 'That key or address is mistyped or incomplete.')
+  }
+
+  return null
+}
+
 export interface Watch {
-  // What CoinCounter stores: the key or keys and script as a descriptor over both chains.
+  // What CoinCounter stores: an address, or the key or keys and script as a descriptor over both chains.
   readonly descriptor: string
-  readonly script: WatchScript | MultisigScript
+  readonly script: WatchKind
   // Whether the script came from the caller's choice rather than the key or descriptor.
   readonly asked: boolean
   readonly test: boolean
@@ -237,6 +285,10 @@ export interface Watch {
   } | null
   // Each key's receiving and change chains.
   readonly keys: readonly (readonly [HDKey, HDKey])[]
+  readonly address: {
+    readonly address: string
+    readonly script: Uint8Array
+  } | null
 }
 
 // An extended public key, refused when it is private, mistyped or of an unknown kind.
@@ -246,7 +298,7 @@ function extended(key: string) {
   try {
     bytes = base58check.decode(key)
   } catch {
-    fail(400, 'That key is mistyped or incomplete.')
+    fail(400, 'That key or address is mistyped or incomplete.')
   }
 
   const prefix = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0)
@@ -260,7 +312,7 @@ function extended(key: string) {
   }
 
   if (!version || bytes.length !== 78) {
-    fail(400, 'That key is mistyped or incomplete.')
+    fail(400, 'That key or address is mistyped or incomplete.')
   }
 
   const root = HDKey.fromExtendedKey(key, version)
@@ -273,12 +325,26 @@ function extended(key: string) {
 
 export function readWatch(text: string, chosen: WatchScript): Watch {
   const trimmed = text.trim()
+  const single = address(trimmed)
+
+  if (single) {
+    return {
+      descriptor: `addr(${single.address})`,
+      script: 'addr',
+      asked: false,
+      test: single.test,
+      multisig: null,
+      keys: [],
+      address: { address: single.address, script: single.script },
+    }
+  }
+
   const parsed = descriptor(trimmed)
 
   if (!parsed && !/^\w+$/.test(trimmed)) {
     fail(
       400,
-      'CoinCounter can watch an xpub, ypub or zpub, a single-key descriptor, or a multisig one.',
+      'CoinCounter can watch an xpub, ypub or zpub, a single-key or multisig descriptor, or an address.',
     )
   }
 
@@ -322,6 +388,7 @@ export function readWatch(text: string, chosen: WatchScript): Watch {
       test,
       multisig,
       keys: keys.map(key => key.chains),
+      address: null,
     }
   }
 
@@ -337,6 +404,7 @@ export function readWatch(text: string, chosen: WatchScript): Watch {
     test,
     multisig: null,
     keys: keys.map(key => key.chains),
+    address: null,
   }
 }
 
@@ -344,6 +412,8 @@ const compare = (a: Uint8Array, b: Uint8Array) =>
   hex.encode(a).localeCompare(hex.encode(b))
 
 export function output(watch: Watch, chain: 0 | 1, index: number) {
+  if (watch.address) return watch.address
+
   const network = watch.test ? TEST_NETWORK : NETWORK
   const keys = watch.keys.map(
     chains =>

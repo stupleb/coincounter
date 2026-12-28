@@ -180,8 +180,10 @@ import { MOVE_DIALOG } from './move-dialog'
             {{ '{threshold} of {keys}' | i18n: multisig }} ·
           }
           {{
-            'First address: {address}'
-              | i18n: { address: display.mask(watch.first) }
+            (watch.script === 'addr'
+              ? 'Address: {address}'
+              : 'First address: {address}'
+            ) | i18n: { address: display.mask(watch.first) }
           }}
         </p>
       }
