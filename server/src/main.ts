@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { SMTP_SECURITY } from '../../shared/api.ts'
+import { SMTP_SECURITY, type Explorer } from '../../shared/api.ts'
 import { server } from './app.ts'
 import { Password } from './auth.ts'
 import { Watcher } from './chain.ts'
@@ -31,22 +31,25 @@ const lnd = env['LND_REST_SERVER']
     }
   : null
 
-const mempool = (() => {
+// A JSON array of http or https addresses, or null when it is anything else.
+const urls = (name: string) => {
   try {
-    const urls: unknown = JSON.parse(env['MEMPOOL_URLS'] ?? '[]')
+    const parsed: unknown = JSON.parse(env[name] || '[]')
 
-    return Array.isArray(urls) &&
-      urls.every(
+    return Array.isArray(parsed) &&
+      parsed.every(
         url =>
           typeof url === 'string' &&
           ['http:', 'https:'].includes(URL.parse(url)?.protocol ?? ''),
       )
-      ? (urls as string[])
+      ? (parsed as string[])
       : null
   } catch {
     return null
   }
-})()
+}
+const mempool = urls('MEMPOOL_URLS')
+const bitcoinUi = urls('BITCOIN_UI_URLS')
 const socks = env['TOR_SOCKS_SERVER'] || null
 const security = SMTP_SECURITY.find(mode => mode === env['SMTP_SECURITY'])
 const smtp = env['SMTP_HOST']
@@ -96,12 +99,28 @@ if (socks && !hostPort(socks)) {
   process.exit(1)
 }
 
-if (!mempool) {
-  console.error(
-    'MEMPOOL_URLS must be a JSON array of http or https addresses, such as ["http://10.0.0.2:4080"].',
-  )
+for (const [name, found] of [
+  ['MEMPOOL_URLS', mempool],
+  ['BITCOIN_UI_URLS', bitcoinUi],
+] as const) {
+  if (!found) {
+    console.error(
+      `${name} must be a JSON array of http or https addresses, such as ["http://10.0.0.2:4080"].`,
+    )
+    process.exit(1)
+  }
+}
+
+if (mempool?.length && bitcoinUi?.length) {
+  console.error('Set MEMPOOL_URLS or BITCOIN_UI_URLS, not both.')
   process.exit(1)
 }
+
+const explorer: Explorer | null = mempool?.length
+  ? { name: 'mempool', urls: mempool }
+  : bitcoinUi?.length
+    ? { name: 'bitcoin-ui', urls: bitcoinUi }
+    : null
 
 const db = openData()
 const feed = new PriceFeed(db)
@@ -129,7 +148,7 @@ server(
   nodes,
   notifier,
   browser,
-  mempool,
+  explorer,
 ).listen(port, host, () => {
   const { version } = JSON.parse(
     readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
@@ -154,7 +173,7 @@ server(
   )
   logs.info(`prices: fiat values ${saved.fiat ? 'on' : 'off'}`)
   logs.info(
-    `mempool: ${mempool.length ? `${mempool.length} addresses, set where CoinCounter runs` : 'none'}`,
+    `explorer: ${explorer ? `${explorer.name === 'mempool' ? 'Mempool' : 'Start9 Bitcoin UI'}, ${explorer.urls.length} addresses, set where CoinCounter runs` : 'none'}`,
   )
   logs.info(`tor: ${socks ? `${socks}, set where CoinCounter runs` : 'none'}`)
 })

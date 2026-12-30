@@ -16,6 +16,7 @@ import {
   type ChannelFields,
   type ElectrumCheck,
   type ElectrumSettings,
+  type Explorer,
   type LabelsImport,
   type LndConnection,
   type MoveFields,
@@ -26,6 +27,7 @@ import {
   type WalletFields,
   type WatchFields,
   type WatchPreview,
+  type WalletPage,
 } from '../../shared/api.ts'
 import { activities, log, seen } from './activity.ts'
 import {
@@ -317,7 +319,7 @@ export function api(
   watcher: Watcher,
   nodes: NodeWatcher,
   notifier: Notifier,
-  mempool: readonly string[] = [],
+  explorer: Explorer | null = null,
 ) {
   const store = new Store(db)
   const router = express.Router()
@@ -331,7 +333,7 @@ export function api(
       authenticated,
       idleMinutes: authenticated ? idleMinutes(db) : 0,
       fiat: authenticated && fiatOn(db),
-      mempool: authenticated ? mempool : [],
+      mempool: [],
     } satisfies Session)
   })
 
@@ -375,7 +377,7 @@ export function api(
         authenticated: true,
         idleMinutes: idleMinutes(db),
         fiat: fiatOn(db),
-        mempool,
+        mempool: [],
       } satisfies Session)
   })
 
@@ -504,7 +506,10 @@ export function api(
   })
 
   router.get('/wallets/:id', (request, response) => {
-    response.json(store.page(id(request)))
+    response.json({
+      ...store.page(id(request)),
+      explorer,
+    } satisfies WalletPage)
   })
 
   router.put('/wallets/:id', (request, response) => {

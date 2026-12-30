@@ -383,6 +383,7 @@ export default {
   502: 'CoinCounter vigila solo esta dirección. El cambio que tu monedero envía a sus otras direcciones cuenta como salida.',
   503: 'Esa clave o dirección es de una red distinta a la del servidor Electrum.',
   504: 'Déjalo vacío para conservar la dirección actual.',
+  505: 'Abrir en Start9 Bitcoin UI',
   486: 'Introduce tu npub, como npub1….',
   487: 'Introduce de uno a diez relés, como wss://nos.lol.',
   488: 'Introduce cada relé como una dirección wss:// o ws://.',

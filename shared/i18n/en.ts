@@ -382,6 +382,7 @@ export const ENGLISH = {
   'CoinCounter watches this one address. Change your wallet sends to its other addresses counts as leaving it.': 502,
   'That key or address is for a different network than the Electrum server.': 503,
   'Leave empty to keep the current address.': 504,
+  'Open in Start9 Bitcoin UI': 505,
   'Enter your npub, such as npub1….': 486,
   'Enter one to ten relays, such as wss://nos.lol.': 487,
   'Enter each relay as a wss:// or ws:// address.': 488,

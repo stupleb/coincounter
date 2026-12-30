@@ -6,7 +6,12 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { ElectrumSettings, Session, Summary } from '../../shared/api.ts'
+import type {
+  ElectrumSettings,
+  Explorer,
+  Summary,
+  WalletPage,
+} from '../../shared/api.ts'
 import { server } from '../src/app.ts'
 import { hashPassword, Password } from '../src/auth.ts'
 import { open } from '../src/db.ts'
@@ -23,7 +28,7 @@ const password = new Password(join(dir, 'password'))
 const serve = (
   watcher: Watcher,
   browser: string | null = null,
-  mempool: string[] = [],
+  explorer: Explorer | null = null,
 ) =>
   server(
     db,
@@ -34,7 +39,7 @@ const serve = (
     new NodeWatcher(db),
     new Notifier(db),
     browser,
-    mempool,
+    explorer,
   ).listen(0, '127.0.0.1')
 const http = serve(new Watcher(db))
 
@@ -514,18 +519,28 @@ test('each reply names the build of the app the server serves', async () => {
   }
 })
 
-test('a signed-in browser learns where the Mempool beside it is', async () => {
-  const app = serve(new Watcher(db), null, ['http://10.0.3.1:4080'])
+test('a wallet page names the explorer beside CoinCounter, and where it is', async () => {
+  const explorer = {
+    name: 'bitcoin-ui',
+    urls: ['http://10.0.3.1:4080'],
+  } as const
+  const app = serve(new Watcher(db), null, explorer)
 
   await once(app, 'listening')
 
   try {
-    const session = `http://127.0.0.1:${(app.address() as AddressInfo).port}/api/session`
-    const mempool = async (headers: Record<string, string>) =>
-      ((await (await fetch(session, { headers })).json()) as Session).mempool
+    const { id } = (await call('POST', '/wallets', wallet('Explorer', 1000)))
+      .body as { id: number }
+    const at = `http://127.0.0.1:${(app.address() as AddressInfo).port}`
+    const page = (await (
+      await fetch(`${at}/api/wallets/${id}`, { headers: { cookie } })
+    ).json()) as WalletPage
 
-    assert.deepEqual(await mempool({ cookie }), ['http://10.0.3.1:4080'])
-    assert.deepEqual(await mempool({}), [])
+    assert.deepEqual(page.explorer, explorer)
+    assert.equal(
+      ((await call('GET', `/wallets/${id}`)).body as WalletPage).explorer,
+      null,
+    )
   } finally {
     app.close()
   }
