@@ -383,6 +383,7 @@ export default {
   502: 'CoinCounter beobachtet nur diese eine Adresse. Wechselgeld, das deine Wallet an ihre anderen Adressen sendet, zählt als Abgang.',
   503: 'Dieser Schlüssel oder diese Adresse gehört zu einem anderen Netzwerk als der Electrum-Server.',
   504: 'Leer lassen, um die aktuelle Adresse zu behalten.',
+  505: 'In Start9 Bitcoin UI öffnen',
   486: 'Gib dein npub ein, etwa npub1….',
   487: 'Gib ein bis zehn Relays ein, etwa wss://nos.lol.',
   488: 'Gib jedes Relay als wss://- oder ws://-Adresse ein.',

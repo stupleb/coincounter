@@ -25,6 +25,7 @@ export const MULTISIG_SCRIPTS = [
   'sh-multi',
 ] as const
 export const LANGUAGES = ['en', 'es', 'de', 'pl', 'fr'] as const
+export const EXPLORERS = ['mempool', 'bitcoin-ui'] as const
 // How each language writes a number, in the shape of Taiga's number format.
 export const SEPARATORS = {
   en: { decimalSeparator: '.', thousandSeparator: ',' },
@@ -55,6 +56,7 @@ export type MultisigScript = (typeof MULTISIG_SCRIPTS)[number]
 export type WatchKind = WatchScript | MultisigScript | 'addr'
 export type Currency = (typeof CURRENCIES)[number]
 export type Language = (typeof LANGUAGES)[number]
+export type ExplorerName = (typeof EXPLORERS)[number]
 export type Channel = (typeof CHANNELS)[number]
 export type Notice = (typeof NOTICES)[number]
 export type SmtpSecurity = (typeof SMTP_SECURITY)[number]
@@ -65,8 +67,13 @@ export interface Session {
   // Minutes without activity before a signed-in browser signs out; 0 for never.
   readonly idleMinutes: number
   readonly fiat: boolean
-  // The addresses of the user's own Mempool, when CoinCounter runs beside one.
-  readonly mempool: readonly string[]
+  // Always empty: a page opened before 0.4.3 reads it until it reloads.
+  readonly mempool: readonly []
+}
+
+export interface Explorer {
+  readonly name: ExplorerName
+  readonly urls: readonly string[]
 }
 
 export interface WalletFields {
@@ -244,6 +251,8 @@ export interface WalletPage {
   readonly entries: readonly Entry[]
   readonly prices: readonly Price[]
   readonly series: Series
+  // The user's own block explorer and its addresses, when CoinCounter runs beside one.
+  readonly explorer: Explorer | null
 }
 
 export interface ElectrumSettings {

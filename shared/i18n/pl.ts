@@ -383,6 +383,7 @@ export default {
   502: 'CoinCounter obserwuje tylko ten jeden adres. Reszta, którą portfel wysyła na inne swoje adresy, liczy się jako wypływ.',
   503: 'Ten klucz lub adres należy do innej sieci niż serwer Electrum.',
   504: 'Pozostaw puste, aby zachować obecny adres.',
+  505: 'Otwórz w Start9 Bitcoin UI',
   486: 'Wpisz swój npub, na przykład npub1….',
   487: 'Wpisz od jednego do dziesięciu przekaźników, na przykład wss://nos.lol.',
   488: 'Wpisz każdy przekaźnik jako adres wss:// lub ws://.',

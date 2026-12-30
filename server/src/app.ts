@@ -7,7 +7,7 @@ import express, {
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { ErrorResponse } from '../../shared/api.ts'
+import type { ErrorResponse, Explorer } from '../../shared/api.ts'
 import { api } from './api.ts'
 import type { Password } from './auth.ts'
 import type { Watcher } from './chain.ts'
@@ -42,7 +42,7 @@ export function server(
   nodes: NodeWatcher,
   notifier: Notifier,
   browser: string | null,
-  mempool: readonly string[] = [],
+  explorer: Explorer | null = null,
 ) {
   const app = express()
   // Tells a page left open that the app was updated under it.
@@ -94,7 +94,7 @@ export function server(
       )
       next()
     },
-    api(db, password, feed, history, watcher, nodes, notifier, mempool),
+    api(db, password, feed, history, watcher, nodes, notifier, explorer),
   )
 
   if (browser) {

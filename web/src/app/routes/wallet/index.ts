@@ -1,11 +1,13 @@
 import {
   Component,
   computed,
+  DOCUMENT,
   inject,
   input,
   resource,
   signal,
 } from '@angular/core'
+import { HttpErrorResponse } from '@angular/common/http'
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop'
 import { Router, RouterLink } from '@angular/router'
 import {
@@ -44,9 +46,9 @@ import { FiatPipe, WhenPipe } from '../../pipes/fiat'
 import { Actions } from '../../services/actions'
 import { Api } from '../../services/api'
 import { Display } from '../../services/display'
-import { Session } from '../../services/session'
 import { escape } from '../../utils/html'
 import { TYPES } from '../../utils/wallet-types'
+import { EXPLORERS, explorerAt } from '../../utils/explorers'
 import { SCRIPTS } from '../../utils/watch-scripts'
 import { BALANCE_DIALOG } from './balance-dialog'
 import { LABEL_DIALOG } from './label-dialog'
@@ -78,9 +80,14 @@ import { MOVE_DIALOG } from './move-dialog'
     i18nPipe,
   ],
   template: `
-    @if (page.error()) {
+    @if (missing()) {
       <tui-block-status>
         <h2>{{ 'Not found' | i18n }}</h2>
+        <a tuiButton routerLink="/wallets">{{ 'All wallets' | i18n }}</a>
+      </tui-block-status>
+    } @else if (page.error(); as error) {
+      <tui-block-status>
+        <h2>{{ i18n.explain(error) }}</h2>
         <a tuiButton routerLink="/wallets">{{ 'All wallets' | i18n }}</a>
       </tui-block-status>
     } @else if (page.value(); as page) {
@@ -179,12 +186,27 @@ import { MOVE_DIALOG } from './move-dialog'
           @if (watch.multisig; as multisig) {
             {{ '{threshold} of {keys}' | i18n: multisig }} ·
           }
-          {{
+          @let first =
             (watch.script === 'addr'
               ? 'Address: {address}'
               : 'First address: {address}'
-            ) | i18n: { address: display.mask(watch.first) }
-          }}
+            ) | i18n: { address: display.mask(watch.first) };
+          @if (
+            !display.hidden() && watch.syncedAt && !watch.error && explorer();
+            as explorer
+          ) {
+            <a
+              tuiLink
+              target="_blank"
+              rel="noreferrer"
+              [href]="explorer.url + '/address/' + watch.first"
+              [title]="explorers[explorer.name] | i18n"
+            >
+              {{ first }}
+            </a>
+          } @else {
+            {{ first }}
+          }
         </p>
       }
       @if (wallet.watch ?? wallet.node; as watch) {
@@ -268,13 +290,13 @@ import { MOVE_DIALOG } from './move-dialog'
                   }
                   @if (entry.kind === 'tx') {
                     ·
-                    @if (!display.hidden() && session.mempool(); as mempool) {
+                    @if (!display.hidden() && explorer(); as explorer) {
                       <a
                         tuiLink
                         target="_blank"
                         rel="noreferrer"
-                        [href]="mempool + '/tx/' + entry.txid"
-                        [title]="'Open in your Mempool' | i18n"
+                        [href]="explorer.url + '/tx/' + entry.txid"
+                        [title]="explorers[explorer.name] | i18n"
                       >
                         <code>{{ entry.txid.slice(0, 8) }}…</code>
                       </a>
@@ -424,14 +446,28 @@ export default class WalletView {
   protected readonly display = inject(Display)
 
   protected readonly i18n = inject(I18n)
-  protected readonly session = inject(Session)
+  private readonly document = inject(DOCUMENT)
   protected readonly types = TYPES
   protected readonly scripts = SCRIPTS
+  protected readonly explorers = EXPLORERS
   protected readonly syncing = signal(false)
   protected readonly page = resource({
     params: () => Number(this.id()),
     loader: ({ params }) => this.api.wallet(params),
   })
+  protected readonly missing = computed(() => {
+    const error = this.page.error()
+
+    return (
+      error instanceof HttpErrorResponse && [400, 404].includes(error.status)
+    )
+  })
+  protected readonly explorer = computed(() =>
+    explorerAt(
+      this.page.hasValue() ? this.page.value().explorer : null,
+      this.document.location,
+    ),
+  )
   private readonly firstReading = computed(() => {
     const wallet = this.page.hasValue() ? this.page.value().wallet : null
     const sync = wallet?.watch ?? wallet?.node

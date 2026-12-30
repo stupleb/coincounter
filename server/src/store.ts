@@ -173,7 +173,7 @@ export class Store {
     }
   }
 
-  page(id: number): WalletPage {
+  page(id: number): Omit<WalletPage, 'explorer'> {
     const { wallet, entries } =
       this.ledger().find(({ wallet }) => wallet.id === id) ??
       fail(404, 'Not found')
